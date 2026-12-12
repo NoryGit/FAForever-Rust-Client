@@ -1444,9 +1444,19 @@
   --tourney-series: var(--color-accent);
 }
 
-/* The banner over the hero's right-hand side, cropped to it and faded into
-   the surface from the left and from below, so the title in front reads
-   whatever the artwork is. */
+/* The banner over the hero's right-hand side, whole, and faded into the
+   surface from the left, so the title in front reads whatever the artwork is.
+
+   Whole rather than cropped (issue 815). Banners are drawn for the website, where
+   they show at their own shape, about 3:1, and an organiser lays the artwork
+   out over all of it. Cropped to cover a hero seven times as wide as it is
+   tall, only the middle band survived, and which band depended on the
+   window's width. Contained, the picture only scales: at any width it is the
+   same picture, anchored to the right edge.
+
+   No fade from below any more: it laid a grey band along the hero's bottom
+   edge while the artwork ran into the top one, so the banner looked cut off
+   at one edge and not the other. */
 .tournament-hero-backdrop {
   position: absolute;
   inset: 0;
@@ -1457,25 +1467,37 @@
   position: absolute;
   top: 0;
   right: 0;
-  width: 78%;
+  /* As wide as the picture is at the hero's height, so the box is the
+     picture and the mask below fades the picture's own edge. A hero too
+     narrow for that (one column, three rows tall) caps the width, and
+     `contain` then letterboxes it evenly above and below. */
+  width: auto;
+  max-width: 78%;
   height: 100%;
-  object-fit: cover;
-  object-position: center;
+  object-fit: contain;
+  object-position: right center;
   opacity: 0.55;
+  /* The picture's left edge melts into the surface instead of standing as
+     a hard line in the middle of the hero. */
+  mask-image: linear-gradient(90deg, transparent, black 30%);
 }
 
 .tournament-hero-backdrop::after {
   content: "";
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(
-      90deg,
-      var(--color-surface) 22%,
-      color-mix(in srgb, var(--color-surface) 82%, transparent) 45%,
-      color-mix(in srgb, var(--color-surface) 30%, transparent) 100%
-    ),
-    linear-gradient(0deg, color-mix(in srgb, var(--color-surface) 70%, transparent), transparent 60%);
+  background: linear-gradient(
+    90deg,
+    var(--color-surface) 22%,
+    color-mix(in srgb, var(--color-surface) 82%, transparent) 45%,
+    color-mix(in srgb, var(--color-surface) 30%, transparent) 100%
+  );
+}
+
+/* Room for the artwork to be seen at all: at the bare minimum a 3:1 banner
+   came out about 400 px wide. */
+.tournament-detail > .tournament-hero.has-banner {
+  min-height: 176px;
 }
 
 .tournament-hero-headtext {

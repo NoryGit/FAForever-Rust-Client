@@ -1,4 +1,4 @@
-import { type ModFilterState, type ModSort, type ModPreset, type ModTypeFilter, type RankedFilter, type InstallFilter, type DateField, type ModSearchScope, MOD_PRESETS, presetSort, storedModSort, modVaultQuery, modFilterFromQuery } from "./modVaultFilters";
+import { type ModFilterState, type ModSort, type ModPreset, type RankedFilter, type InstallFilter, type DateField, type ModSearchScope, MOD_PRESETS, MOD_PRESET_BUTTONS, effectiveModType, shownModPreset, nextModType, presetSort, storedModSort, modVaultQuery, modFilterFromQuery } from "./modVaultFilters";
 import { useVaultFilters, useVaultSearch } from "../../shared/hooks/useVaultFilters";
 import { DEFAULT_MOD_FILTERS, MOD_FILTER_CHOICES } from "./modVaultFilters";
 import { VaultSavedSearches } from "../../shared/components/VaultSavedSearches";
@@ -120,7 +120,7 @@ function VaultView({ busy }: { busy: boolean }) {
     initialPage: restored ? browseQuery.page : 1,
     memoryKey: MOD_VAULT_FILTERS, preset, presetSort,
   });
-  const { search, searchScope, creator, sort, modType, ranked, installFilter, dateField, dateAfter, dateBefore, minimumRating, maximumRating } = draft;
+  const { search, searchScope, creator, sort, ranked, installFilter, dateField, dateAfter, dateBefore, minimumRating, maximumRating } = draft;
   const setSearch = (value: ModFilterState["search"]) => setFilter("search", value);
   const setSearchScope = (value: ModFilterState["searchScope"]) => setFilter("searchScope", value);
   const setCreator = (value: ModFilterState["creator"]) => setFilter("creator", value);
@@ -211,6 +211,27 @@ function VaultView({ busy }: { busy: boolean }) {
     }
   };
 
+  // The type quick filters (#812) apply at once, as a preset does, and keep
+  // the preset: "Most recent" with "Simulation mods" ticked is one question.
+  const chooseType = (clicked: "ui" | "sim") => {
+    const next = nextModType(effectiveModType(preset, applied.modType), clicked);
+    setModType(next);
+    setApplied((previous) => ({ ...previous, modType: next }));
+    setPage(1);
+    if (preset === "ui") choosePreset("rating");
+  };
+
+  // The `ui` preset left the row (#812). A preference or a saved search that
+  // still names it becomes what it always was, "Highest rated" with "UI mods"
+  // ticked, so the next preset chosen keeps the type instead of dropping it.
+  useEffect(() => {
+    if (preset !== "ui") return;
+    setModType("ui");
+    setApplied((previous) => ({ ...previous, modType: "ui" }));
+    choosePreset("rating");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset]);
+
   const clearSearch = () => {
     reset({
       search: "",
@@ -280,8 +301,7 @@ function VaultView({ busy }: { busy: boolean }) {
   const selected = pageMods.find((mod) => mod.uid === selectedUid) ?? pageMods[0] ?? null;
   // Everything behind "More filters" that is not at its default, so the
   // button says how much it is hiding.
-  const hiddenFilterCount = Number(modType !== "all")
-    + Number(ranked !== "all")
+  const hiddenFilterCount = Number(ranked !== "all")
     + Number(minimumRating !== null || maximumRating !== null)
     + Number(installFilter !== "all")
     + Number(dateAfter !== "" || dateBefore !== "");
@@ -295,6 +315,7 @@ function VaultView({ busy }: { busy: boolean }) {
     : applied.installFilter === "all" && serverTotal !== null
       ? t("mods.view.resultCount", { count: serverTotal })
       : t("maps.view.resultCount", { count: pageMods.length });
+  const shownModType = effectiveModType(preset, applied.modType);
   const presetLabel = MOD_PRESETS.find(([key]) => key === preset)?.[1];
   const refresh = () => ipc.send({ kind: "Mods", command: { type: "searchVault", payload: { query } } });
 
@@ -308,10 +329,10 @@ function VaultView({ busy }: { busy: boolean }) {
         }}
         secondary={(
           <>
-            {MOD_PRESETS.filter(([key]) => key !== "mine" || playerId !== null).map(([key, label]) => (
+            {MOD_PRESET_BUTTONS.filter(([key]) => key !== "mine" || playerId !== null).map(([key, label]) => (
               <Button
                 key={key}
-                className={preset === key ? "active" : ""}
+                className={shownModPreset(preset) === key ? "active" : ""}
                 onClick={() => choosePreset(key)}
                 title={
                   key === "favorites"
@@ -325,6 +346,19 @@ function VaultView({ busy }: { busy: boolean }) {
                 {key === "mine" && <Icon name="user" size={14} />} {t(label)}
               </Button>
             ))}
+            {/* The type, out of "More filters" and beside the presets (#812):
+                it is the filter people set most, and it narrows whichever
+                preset is chosen rather than replacing it, so it sits right of
+                the divider as a tick, like the replay search's toggles. */}
+            <span className="search-panel-divider" aria-hidden="true" />
+            <label className="search-panel-check">
+              <input type="checkbox" checked={shownModType === "ui"} onChange={() => chooseType("ui")} />
+              {t("mods.view.uiMods")}
+            </label>
+            <label className="search-panel-check">
+              <input type="checkbox" checked={shownModType === "sim"} onChange={() => chooseType("sim")} />
+              {t("mods.view.simMods")}
+            </label>
             <span className="spacer" />
             <VaultSavedSearches list="mods.vault" presets={browsing.searchPresets} category={preset}
               filters={draft} defaults={DEFAULT_MOD_FILTERS} categories={MOD_PRESETS} choices={MOD_FILTER_CHOICES}
@@ -339,16 +373,6 @@ function VaultView({ busy }: { busy: boolean }) {
         advanced={filtersOpen ? (
           <div className="search-panel-advanced">
             <div className="search-panel-advanced-grid mods-advanced-grid">
-              <SearchField label={t("mods.view.type")}>
-                <select className="search-panel-control" value={modType} onChange={(event) => {
-                  setModType(event.target.value as ModTypeFilter);
-                  // Leaving the preset is what stops the `ui` preset, itself a
-                  // type filter, from overriding the choice. Favourites answer
-                  // the type locally, so a type chosen there narrows them
-                  // instead of leaving them.
-                  if (preset !== "favorites") choosePreset("all");
-                }}><option value="all">{t("mods.view.any")}</option><option value="ui">{t("mods.view.uiMods")}</option><option value="sim">{t("mods.view.simMods")}</option></select>
-              </SearchField>
               <SearchField label={t("mods.view.ranking")}><select className="search-panel-control" value={ranked} onChange={(event) => setRanked(event.target.value as RankedFilter)}><option value="all">{t("mods.view.any")}</option><option value="ranked">{t("mods.view.rankedSafe")}</option><option value="unranked">{t("mods.view.unranked")}</option></select></SearchField>
               <SearchField label={t("mods.view.installation")}><select className="search-panel-control" value={installFilter} onChange={(event) => setInstallFilter(event.target.value as InstallFilter)}><option value="all">{t("mods.view.any")}</option><option value="installed">{t("mods.view.installed")}</option><option value="available">{t("mods.view.notInstalled")}</option><option value="updates">{t("mods.view.updatesAvailable")}</option></select></SearchField>
               <RangeSlider

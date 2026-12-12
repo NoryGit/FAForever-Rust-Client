@@ -125,6 +125,40 @@ function statusLine(status: UploadsState["status"]): string | null {
 }
 
 /**
+ * Everything the client knows about a failed publish, folded under the
+ * sentence, with a button to copy it (#813). The sentence is for the author;
+ * this is for the FAF administrator they will ask, who needs the step, the
+ * status, the server's own answer and the ids its logs know the request by.
+ * The Java client showed the whole stack trace for the same reason.
+ */
+function UploadFailureDetails({ details }: { details: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  const copy = () => {
+    void navigator.clipboard
+      .writeText(details)
+      .then(() => setCopied(true))
+      .catch(() => undefined);
+  };
+  return (
+    <details className="upload-failure-details">
+      <summary>{t("uploads.errorDetails")}</summary>
+      <div className="upload-failure-details-bar">
+        <span className="muted">{t("uploads.errorDetailsHint")}</span>
+        <Button onClick={copy}>
+          <Icon name={copied ? "check" : "copy"} size={14} /> {t(copied ? "uploads.copied" : "uploads.copyDetails")}
+        </Button>
+      </div>
+      <pre tabIndex={0}>{details}</pre>
+    </details>
+  );
+}
+
+/**
  * How far along, as a percentage, or `null` when nothing measurable is moving.
  *
  * Mirrors `UploadStatus::percent` rather than reading a second field across
@@ -359,6 +393,9 @@ export function UploadDialog() {
           {line}
           {percent !== null && ` ${percent}%`}
         </p>
+      )}
+      {status.type === "failed" && status.payload.details && (
+        <UploadFailureDetails details={status.payload.details} />
       )}
 
       <div className="upload-actions">

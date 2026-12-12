@@ -382,8 +382,8 @@ fn seed_profiles() -> Vec<PlayerProfile> {
         ratings: vec![faf_domain::state::PlayerLobbyRating {
             leaderboard: "global".into(),
             rating: 900 + id * 125,
-            mean: 1_350 + id * 125,
-            deviation: 150,
+            mean: f64::from(1_350 + id * 125),
+            deviation: 150.0,
             games_played: 120 + id,
         }],
         country: country.into(),

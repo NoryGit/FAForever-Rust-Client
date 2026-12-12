@@ -138165,6 +138165,7 @@
         "expected": false,
         "status": {
           "payload": {
+            "details": "PUT https://storage.example/bucket/mod.zip: 404 Not Found",
             "reason": "rejected"
           },
           "type": "failed"

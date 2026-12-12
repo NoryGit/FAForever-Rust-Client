@@ -3448,6 +3448,7 @@ fn helper_fixture() -> HelperFixture {
         UploadStatus::Succeeded,
         UploadStatus::Failed {
             reason: "rejected".into(),
+            details: "PUT https://storage.example/bucket/mod.zip: 404 Not Found".into(),
         },
     ];
     let note_lookups = vec![

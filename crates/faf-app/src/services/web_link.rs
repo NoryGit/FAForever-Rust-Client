@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use faf_domain::protocol::web_link::{self, Inbound, Outbound, RemoteCommand};
-use faf_domain::state::{AppState, JoinState, MatchmakingState, NotificationKind};
+use faf_domain::state::{AppState, JoinState, MatchmakingState, NotificationKind, SettingsEvent};
 use faf_domain::AppEvent;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::broadcast::Receiver;
@@ -57,6 +57,15 @@ fn wanted(state: &AppState) -> bool {
     state.settings.web_link.enabled && state.auth.player.is_some()
 }
 
+/// The player switched the link on. Loading the settings file at start is a
+/// `Loaded` event, so a link saved as on never reads as this.
+fn turned_on(event: &AppEvent) -> bool {
+    matches!(
+        event,
+        AppEvent::Settings(SettingsEvent::WebLinkChanged { preferences }) if preferences.enabled
+    )
+}
+
 /// Wait for the next event; false once the event stream has closed.
 async fn next_event(events: &mut Receiver<AppEvent>) -> bool {
     !matches!(events.recv().await, Err(RecvError::Closed))
@@ -92,14 +101,20 @@ enum Ended {
 
 async fn run(ctx: Arc<ServiceCtx>, sink: EventSink, mut events: Receiver<AppEvent>) {
     let mut attempt = 0usize;
-    // Said once each time the link is turned on, so the player knows it works.
-    let mut announced = false;
+    // Said once each time the player turns the link on, so they know it
+    // works. Only for the switch itself: a link that was already on when the
+    // client started is not news, and saying so at every start was #811. The
+    // state cannot tell the two apart (at start the setting goes from its
+    // default off to the saved on as the file loads), so it is the event
+    // only the switch sends that asks for it.
+    let mut announce = false;
     loop {
         while !sink.with_state(wanted) {
-            announced = false;
             attempt = 0;
-            if !next_event(&mut events).await {
-                return;
+            match events.recv().await {
+                Err(RecvError::Closed) => return,
+                Ok(event) if turned_on(&event) => announce = true,
+                _ => {}
             }
         }
 
@@ -107,8 +122,8 @@ async fn run(ctx: Arc<ServiceCtx>, sink: EventSink, mut events: Receiver<AppEven
             Ok(session) => {
                 let opened = tokio::time::Instant::now();
                 tracing::info!(browsers = session.browsers, "web link connected");
-                if !announced {
-                    announced = true;
+                if announce {
+                    announce = false;
                     notifications::add_text(
                         &sink,
                         NotificationKind::WebLink,
@@ -404,4 +419,34 @@ fn answer(
         tokio::spawn(async move { crate::runtime::run_command(planned, &ctx, &sink).await });
     }
     Ok(started)
+}
+
+#[cfg(test)]
+mod tests {
+    use faf_domain::state::{SettingsState, WebLinkPreferences};
+
+    use super::*;
+
+    fn changed(enabled: bool) -> AppEvent {
+        AppEvent::Settings(SettingsEvent::WebLinkChanged {
+            preferences: WebLinkPreferences { enabled },
+        })
+    }
+
+    /// #811: the "connected" notice is for the switch, not for every start.
+    #[test]
+    fn only_the_switch_asks_for_the_connected_notice() {
+        assert!(turned_on(&changed(true)));
+        assert!(!turned_on(&changed(false)));
+
+        let mut saved = SettingsState::default();
+        saved.web_link.enabled = true;
+        let loaded = AppEvent::Settings(SettingsEvent::Loaded {
+            settings: Box::new(saved),
+        });
+        assert!(
+            !turned_on(&loaded),
+            "a link saved as on is not news at start"
+        );
+    }
 }
