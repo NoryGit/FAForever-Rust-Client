@@ -299,13 +299,13 @@ fn rating_for_queue<'a>(
 /// from the mean rather than the displayed rating, and a rating the server is
 /// still unsure of has no answer.
 fn players_in_rating_range(queue: &MatchmakerQueue, rating: &PlayerLobbyRating) -> Option<i32> {
-    if rating.mean == 0 && rating.deviation == 0 {
+    if rating.mean == 0.0 && rating.deviation == 0.0 {
         return None; // The lobby sent no rating for this board.
     }
-    if rating.deviation > 200 {
+    if rating.deviation > 200.0 {
         return None;
     }
-    let windows = if rating.deviation < 100 {
+    let windows = if rating.deviation < 100.0 {
         &queue.boundary_80s
     } else {
         &queue.boundary_75s
@@ -317,7 +317,7 @@ fn players_in_rating_range(queue: &MatchmakerQueue, rating: &PlayerLobbyRating) 
         // The server's own 1v1 rule rather than the windows, which it never
         // widens and does not match on. See `matchReach` in the twin.
         let mean = matchmaking_mean(rating);
-        let reach = match_reach(f64::from(rating.deviation), SEARCH_EXPANSION_MAX);
+        let reach = match_reach(rating.deviation, SEARCH_EXPANSION_MAX);
         return Some(
             windows
                 .iter()
@@ -332,7 +332,7 @@ fn players_in_rating_range(queue: &MatchmakerQueue, rating: &PlayerLobbyRating) 
     Some(
         windows
             .iter()
-            .filter(|window| window.min < mean && mean < window.max)
+            .filter(|window| f64::from(window.min) < mean && mean < f64::from(window.max))
             .count() as i32,
     )
 }
@@ -347,9 +347,9 @@ const SEARCH_EXPANSION_MAX: f64 = 0.25;
 fn matchmaking_mean(rating: &PlayerLobbyRating) -> f64 {
     let games = f64::from(rating.games_played.clamp(0, 10));
     if rating.games_played > 10 {
-        return f64::from(rating.mean);
+        return rating.mean;
     }
-    ((10.0 - games) * 500.0 + games * f64::from(rating.mean)) / 10.0
+    ((10.0 - games) * 500.0 + games * rating.mean) / 10.0
 }
 
 /// How far apart in mean two players of this deviation can be and still be
@@ -1250,8 +1250,8 @@ mod tests {
         PlayerLobbyRating {
             leaderboard: leaderboard.into(),
             rating: mean - 150,
-            mean,
-            deviation: 50,
+            mean: f64::from(mean),
+            deviation: 50.0,
             games_played: 100,
         }
     }

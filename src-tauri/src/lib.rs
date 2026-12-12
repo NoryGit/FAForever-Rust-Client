@@ -198,6 +198,8 @@ pub fn run() {
                 commands::webview_engine,
                 commands::system_date_pattern,
                 commands::map_generator_automatic_instances,
+                commands::faf_debugger_version,
+                commands::update_faf_debugger,
                 commands::report_webview_stall,
                 commands::report_event_cost,
                 commands::report_notification_skip,

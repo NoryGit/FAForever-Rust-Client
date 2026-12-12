@@ -14,7 +14,7 @@
 
 import { useState } from "react";
 import { Button } from "../../../design-system/Button";
-import type { BracketKind, Competition, Formation, FormatDraft, Tourney } from "../../../ipc/bindings";
+import type { BracketKind, Competition, DraftOrder, Formation, FormatDraft, Tourney } from "../../../ipc/bindings";
 import type { MessageKey } from "../../../i18n";
 import { useTranslation } from "../../../i18n/useTranslation";
 import { isStructural, mayEditTeamSetup } from "../../../shared/rules/tourneyRules";
@@ -33,7 +33,7 @@ function currentOf(event: Tourney): FormatDraft {
     teamSize: event.teamSize,
     formation: event.formation,
     bracketKind: event.bracketKind,
-    draftSnakes: event.draftSnakes,
+    draftOrder: event.draftOrder,
     swiss: { cuts: event.swissCuts, decidingBestOf: event.decidingBestOf, stageTwo: event.stageTwoPlan },
     picks: { on: event.pickOpponents, minutes: event.pickMinutes, mode: event.pickMode },
     tiebreak: event.swissTiebreak,
@@ -108,14 +108,17 @@ export function FormatPanel({ event, busy, onSave }: FormatPanelProps) {
         </label>
 
         {draft.formation === "draft" && (
-          <label className="tournament-checkbox">
-            <input
-              type="checkbox"
-              checked={draft.draftSnakes}
+          <label className="tournament-field">
+            <span>{t("tournaments.form.draftOrder")}</span>
+            <select
+              value={draft.draftOrder}
               disabled={busy || !setup}
-              onChange={(changed) => change({ draftSnakes: changed.target.checked })}
-            />
-            <span>{t("tournaments.format.snake")}</span>
+              onChange={(changed) => change({ draftOrder: changed.target.value as DraftOrder })}
+            >
+              <option value="linear">{t("tournaments.form.draftLinear")}</option>
+              <option value="snake">{t("tournaments.form.draftSnake")}</option>
+              <option value="snakeLast">{t("tournaments.form.draftSnakeLast")}</option>
+            </select>
           </label>
         )}
 

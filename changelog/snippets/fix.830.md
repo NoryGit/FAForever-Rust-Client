@@ -1,0 +1,7 @@
+- The age of each game in the custom games list keeps counting after the PC wakes from sleep.
+- A running map veto updates while you watch it, without reopening the tournament.
+- Tournaments show Swiss deciders and qualifying brackets as their own stages instead of mixing them into the playoffs.
+- Tournaments that draft in "snake last" order show that order, and saving the format no longer resets it.
+- Signing up for a tournament that requires a Discord name asks for it, and the signup no longer fails because the name arrived too late.
+- Tournament chat marks messages that come from Discord, and a team withdrawn from a Swiss is shown as withdrawn.
+- A tournament whose draft is a bounty auction says so and links to the auction on the website.

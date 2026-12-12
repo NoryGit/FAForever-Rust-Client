@@ -38,7 +38,7 @@ import { AccessRequest, PendingBar, SiteNav } from "./site/SiteChrome";
 import { TournamentSitePages } from "./TournamentSitePages";
 import { TournamentEventList } from "./TournamentEventList";
 import { TournamentEventDetail } from "./TournamentEventDetail";
-import { load, send } from "./tourneyCommands";
+import { load, send, settle } from "./tourneyCommands";
 import { useTourneySite } from "./useTourneySite";
 import { EventToolsSlot } from "./detail/eventToolsSlot";
 import { useEventListFold } from "./useEventListFold";
@@ -286,12 +286,21 @@ export function TournamentsView() {
             const entered = open !== null && open.id === entering ? open : events.find((event) => event.id === entering);
             return entered !== undefined && signupNeedsRating(entered);
           })()}
+          discordRequired={(open !== null && open.id === entering ? open : events.find((event) => event.id === entering))
+            ?.requireDiscord === true}
           busy={busy}
           onConfirm={(discord, rating) => {
             // The handle first, so an organiser reading the entrant list sees
-            // it against the entry rather than a minute later.
-            if (discord !== null) act({ type: "setDiscord", payload: { handle: discord } });
-            act({ type: "signUp", payload: { tournamentId: entering, rating } });
+            // it against the entry rather than a minute later. Waited for:
+            // saving it is a read and the signup a queued write, so sent
+            // together the signup could arrive first, and an event that
+            // requires the handle refused it (#820).
+            const signUp = () => act({ type: "signUp", payload: { tournamentId: entering, rating } });
+            if (discord !== null) {
+              void settle({ type: "setDiscord", payload: { handle: discord } }).catch(() => undefined).then(signUp);
+            } else {
+              signUp();
+            }
             setEntering(null);
           }}
           onClose={() => setEntering(null)}

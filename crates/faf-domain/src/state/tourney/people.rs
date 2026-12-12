@@ -296,6 +296,11 @@ pub struct Draft {
     pub current: i32,
     /// The pick that can still be taken back.
     pub last_pick: Option<DraftPick>,
+    /// A bounty auction rather than a pick order (`draft.auction`): captains
+    /// buy players with play money on the website, `order` stays empty, and
+    /// the teams fill as players are sold.
+    #[serde(default)]
+    pub auction: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -389,6 +394,10 @@ pub struct TourneyTeam {
     /// Players the captain asked, awaiting their answer. The same thing in the
     /// other direction.
     pub invites: Vec<TeamRequest>,
+    /// Withdrawn from a running Swiss by an organiser (`withdrawn.round`): the
+    /// rounds it had played. The team keeps its record and is drawn no more.
+    #[serde(default)]
+    pub withdrawn_after: Option<i32>,
 }
 
 /// One side asking the other about a team place.

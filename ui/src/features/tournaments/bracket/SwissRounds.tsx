@@ -90,7 +90,7 @@ export function SwissRounds(props: SwissRoundsProps) {
   const [openPool, setOpenPool] = useState<string | null>(null);
   const [openVeto, setOpenVeto] = useState<string | null>(null);
   /** The round on screen, the final, or all of them; unset until chosen. */
-  const [view, setView] = useState<"all" | "final" | number | null>(null);
+  const [view, setView] = useState<"all" | "final" | "deciders" | number | null>(null);
 
   const swiss = event.matches.filter(isSwissMatch);
   const played = swiss.reduce((most, entry) => Math.max(most, entry.round), 0);
@@ -98,6 +98,9 @@ export function SwissRounds(props: SwissRoundsProps) {
   const cuts = event.swissCuts;
   const withCuts = cuts.wins > 0 || cuts.losses > 0;
   const finals = withFinal ? event.matches.filter((entry) => entry.bracket === "grandFinal") : [];
+  // Teams level on record for a place in the final play for it first (#820).
+  // They used to read as a winners bracket, drawn as a playoff tree.
+  const deciders = withFinal ? event.matches.filter((entry) => entry.bracket === "decider") : [];
 
   // Rounds that exist in the plan but have not been paired yet, while the
   // stage is still running: highest first, above the ones being played.
@@ -110,10 +113,12 @@ export function SwissRounds(props: SwissRoundsProps) {
 
   // One round at a time, the newest first: the rounds are a long list of
   // results, and the one a reader came for is almost always the latest.
-  const shown: "all" | "final" | number = view ?? (finals.length > 0 ? "final" : (rounds[0] ?? "all"));
-  const tabs: { key: "all" | "final" | number; label: string }[] = [
+  const shown: "all" | "final" | "deciders" | number =
+    view ?? (finals.length > 0 ? "final" : deciders.length > 0 ? "deciders" : (rounds[0] ?? "all"));
+  const tabs: { key: "all" | "final" | "deciders" | number; label: string }[] = [
     { key: "all", label: t("tournaments.bracket.allRounds") },
     ...[...rounds].reverse().map((round) => ({ key: round, label: t("tournaments.bracket.round", { round }) })),
+    ...(deciders.length > 0 ? [{ key: "deciders" as const, label: t("tournaments.bracket.decider") }] : []),
     ...(finals.length > 0 ? [{ key: "final" as const, label: t("tournaments.swiss.final") }] : []),
   ];
 
@@ -132,19 +137,23 @@ export function SwissRounds(props: SwissRoundsProps) {
   const singleRoundKey =
     shown === "final"
       ? roundKeyOf("grandFinal", 1)
-      : typeof shown === "number"
+      : shown === "deciders"
+        ? roundKeyOf("decider", 1)
+        : typeof shown === "number"
         ? roundKeyOf("swiss", shown)
         : null;
 
   const singleRoundTitle =
     shown === "final"
       ? t("tournaments.swiss.final")
-      : typeof shown === "number"
+      : shown === "deciders"
+        ? t("tournaments.bracket.decider")
+        : typeof shown === "number"
         ? roundLabel(shown)
         : null;
 
   const allSectionCount =
-    (finals.length > 0 ? 1 : 0) + upcoming.length + rounds.length;
+    (finals.length > 0 ? 1 : 0) + (deciders.length > 0 ? 1 : 0) + upcoming.length + rounds.length;
   const multiRoundView = shown === "all" && allSectionCount > 1;
 
   const roundSubHead = (heading: string, roundKey: string, note?: string) => (
@@ -343,6 +352,12 @@ export function SwissRounds(props: SwissRoundsProps) {
               {list(finals, new Map(), false)}
             </section>
           )}
+          {deciders.length > 0 && (
+            <section className="tournament-swiss-round">
+              {roundSubHead(t("tournaments.bracket.decider"), roundKeyOf("decider", 1))}
+              {list(deciders, new Map(), false)}
+            </section>
+          )}
           {upcoming.map((round) => (
             <section className="tournament-swiss-round is-upcoming" key={`next-${round}`}>
               {roundSubHead(roundLabel(round), roundKeyOf("swiss", round), t("tournaments.swiss.notStarted"))}
@@ -357,6 +372,12 @@ export function SwissRounds(props: SwissRoundsProps) {
         finals.length > 0 && (
           <section className="tournament-swiss-round">
             {list(finals, new Map(), false)}
+          </section>
+        )
+      ) : shown === "deciders" ? (
+        deciders.length > 0 && (
+          <section className="tournament-swiss-round">
+            {list(deciders, new Map(), false)}
           </section>
         )
       ) : (

@@ -189,6 +189,8 @@ pub struct GameProcess {
     steam_presence: AtomicBool,
     /// Make the game's window borderless; see `infra::borderless`.
     borderless_window: AtomicBool,
+    /// Start the game through FAF's debugger; see `infra::fa_debugger`.
+    faf_debugger: AtomicBool,
     /// The player's own programs started alongside each launch; see
     /// `infra::companions`. Shared with the exit watchers, which close the
     /// ones that asked to go with the game.
@@ -217,6 +219,7 @@ impl GameProcess {
             replay_relay: None,
             steam_presence: AtomicBool::new(false),
             borderless_window: AtomicBool::new(false),
+            faf_debugger: AtomicBool::new(false),
             companions: Arc::new(Companions::system()),
             next_launch: AtomicU64::new(1),
             pending_replacement: Mutex::new(None),
@@ -402,6 +405,28 @@ impl GameProcess {
 
         let config = self.config.lock_or_recover();
         let wrapper = split_command(&config.launch_wrapper);
+        // FAF's debugger, which starts the game and reports on it in the
+        // game's log. Windows only, where the program runs. Switched on but
+        // not downloaded, the game starts directly, as in the Java client:
+        // a launch is never refused over a diagnostic aid.
+        let debugger = if cfg!(windows) && self.faf_debugger.load(Ordering::Relaxed) {
+            let installed = crate::infra::fa_debugger::installed();
+            if installed.is_none() {
+                tracing::warn!(
+                    "the FAF debugger is switched on but not downloaded; starting the game directly"
+                );
+            }
+            installed
+        } else {
+            None
+        };
+        // The debugger only finds the log when `/log` comes last; see
+        // `infra::fa_debugger`.
+        let args = if debugger.is_some() {
+            log_last(args)
+        } else {
+            args.to_vec()
+        };
         // Wrapped the way `game_argument_path` decides it: under a launch
         // command or the Linux runtime the game is a Windows program.
         let wrapped = !wrapper.is_empty() || crate::infra::linux_runtime::active().is_some();
@@ -416,6 +441,7 @@ impl GameProcess {
             // Whether, not what: the launch command is a program of the
             // player's own, and the log is shared with bug reports.
             through_launch_command = !wrapper.is_empty(),
+            through_debugger = debugger.is_some(),
             "launching Forged Alliance"
         );
 
@@ -440,23 +466,44 @@ impl GameProcess {
         // the wrapper's first argument, which is what `wine <exe> <args>` is.
         // Everything after it keeps its order, so the arguments FA receives are
         // the same either way.
+        //
+        // The debugger takes the executable's place the same way, inside a
+        // launch command when there is one: that command runs the debugger,
+        // the debugger runs the game. The other way round it would be
+        // debugging the launch command, not the game.
         let mut command = match (&runtime, wrapper.split_first()) {
             (Some(planned), _) => Command::from(planned.std_command()),
             (None, Some((program, rest))) => {
                 let mut command = Command::new(program);
-                command.args(rest).arg(&exe);
+                command.args(rest);
+                if let Some(debugger) = &debugger {
+                    command.arg(debugger);
+                }
+                command.arg(&exe);
                 command
                     .args(&config.additional_arguments)
                     .args(&prefs)
-                    .args(args);
+                    .args(&args);
                 command
             }
             (None, None) => {
-                let mut command = Command::new(&exe);
+                let mut command = match &debugger {
+                    Some(debugger) => {
+                        let mut command = Command::new(debugger);
+                        command.arg(&exe);
+                        // A console program, which a GUI process like this
+                        // one would otherwise give a black window of its own
+                        // beside the game. What it has to say goes into the
+                        // game's log.
+                        crate::infra::console_window(&mut command, false);
+                        command
+                    }
+                    None => Command::new(&exe),
+                };
                 command
                     .args(&config.additional_arguments)
                     .args(&prefs)
-                    .args(args);
+                    .args(&args);
                 command
             }
         };
@@ -471,7 +518,10 @@ impl GameProcess {
         }
         let launched = match &runtime {
             Some(planned) => Some(planned.program.display().to_string()),
-            None => wrapper.first().cloned(),
+            None => wrapper
+                .first()
+                .cloned()
+                .or_else(|| debugger.as_ref().map(|path| path.display().to_string())),
         };
         drop(config);
 
@@ -551,11 +601,12 @@ impl GameProcess {
         }
         // Both slots: a replay is watched in the same window a game is
         // played in, and the player who wants one borderless wants the other
-        // so too. Through a launch command the started process is that
-        // command, and the game a child of it.
+        // so too. Through a launch command or the debugger the started
+        // process is that program, and the game a child of it.
         if self.borderless_window.load(Ordering::Relaxed) {
             if let Some(game_pid) = game_pid {
-                let through = (runtime.is_none() && !wrapper.is_empty()).then_some(exe.as_path());
+                let through = (runtime.is_none() && (!wrapper.is_empty() || debugger.is_some()))
+                    .then_some(exe.as_path());
                 crate::infra::borderless::start(game_pid, through);
             }
         }
@@ -924,6 +975,10 @@ impl ProcessPort for GameProcess {
 
     fn set_borderless_window(&self, enabled: bool) {
         self.borderless_window.store(enabled, Ordering::Relaxed);
+    }
+
+    fn set_faf_debugger(&self, enabled: bool) {
+        self.faf_debugger.store(enabled, Ordering::Relaxed);
     }
 
     fn set_multiple_instances(&self, enabled: bool) {
@@ -1636,6 +1691,26 @@ fn build_arguments(
     args
 }
 
+/// `arguments` with `/log` and the path after it moved to the end, for a
+/// launch through FAF's debugger, which reads the log path as everything after
+/// `/log` up to the next switch (see `infra::fa_debugger`). The game reads
+/// its switches in any order, so nothing changes for it.
+fn log_last(arguments: &[String]) -> Vec<String> {
+    let mut rest = Vec::with_capacity(arguments.len());
+    let mut log = Vec::new();
+    let mut arguments = arguments.iter();
+    while let Some(argument) = arguments.next() {
+        if log.is_empty() && argument.eq_ignore_ascii_case("/log") {
+            log.push(argument.clone());
+            log.extend(arguments.next().cloned());
+        } else {
+            rest.push(argument.clone());
+        }
+    }
+    rest.extend(log);
+    rest
+}
+
 /// The command line for a single-player launch.
 ///
 /// Mirrors the Java client's `LaunchCommandBuilder` for `launchOfflineGame`:
@@ -1887,6 +1962,35 @@ mod tests {
         );
         assert_eq!(args[7], "/log");
         assert!(args[8].ends_with("game-99.log"));
+    }
+
+    #[test]
+    fn the_debugger_gets_the_log_last() {
+        let strings = |items: &[&str]| items.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // A replay, which names its id after the log.
+        assert_eq!(
+            log_last(&strings(&[
+                "/replay",
+                "r.fafreplay",
+                "/log",
+                "C:\\a b\\replay.log",
+                "/replayid",
+                "7"
+            ])),
+            strings(&[
+                "/replay",
+                "r.fafreplay",
+                "/replayid",
+                "7",
+                "/log",
+                "C:\\a b\\replay.log"
+            ])
+        );
+        // A game already ends with it, and a launch without one is left alone.
+        let game = build_arguments(&params(), "C:\\logs\\game.log", None);
+        assert_eq!(log_last(&game), game);
+        let bare = strings(&["/init", "init_faf.lua"]);
+        assert_eq!(log_last(&bare), bare);
     }
 
     #[test]

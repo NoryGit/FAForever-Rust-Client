@@ -480,7 +480,8 @@ export type BracketKind = "single" | "double" | "swiss";
  *  Which part of the event a match belongs to.
  *
  *  An explicit field here, where Challonge used the sign of the round number.
- *  The server writes `wb` / `lb` / `gf` / `3p` / `sw` / `ffa`.
+ *  The server writes `wb` / `lb` / `gf` / `3p` / `sw` / `ffa`, and `dc` / `qw` /
+ *  `ql` since its deciders and qualifying brackets (#820).
  */
 export type BracketSide = "winners" | "losers" |
 /**  The bout between the two bracket winners. */
@@ -495,7 +496,13 @@ export type BracketSide = "winners" | "losers" |
 /**  A Swiss round, which has no elimination tree at all. */
 "swiss" |
 /**  A free-for-all round: many entrants, no two sides. */
-"freeForAll";
+"freeForAll" |
+/**  A decider for a place in the final after a Swiss, between teams level on record. */
+"decider" |
+/**  The winners side of a qualifying bracket, played until the playoffs' field is left. */
+"qualifierWinners" |
+/**  The losers side of a qualifying bracket. */
+"qualifierLosers";
 
 export type BrowsingPreferences = {
 	customGamesView: CustomGameView,
@@ -1372,6 +1379,11 @@ export type ChatPost = {
 	 *  can read the room. The room marks it.
 	 */
 	everyone: boolean,
+	/**
+	 *  Written in the Discord channel the room is linked with (`dc`): the
+	 *  author is a Discord name, with no FAF account behind it.
+	 */
+	fromDiscord?: boolean,
 };
 
 export type ChatPreferences = {
@@ -2647,7 +2659,7 @@ export type CustomGameView = "tiles" | "list";
  *  Every one of these is off, and that is the point: a GUI client spawning a
  *  console-subsystem child (`java.exe`, the Go adapter, `faf-uid`) makes
  *  Windows open a console window for it, and the Java ICE adapter can raise two
- *  JavaFX windows of its own. None of that is something a player asked for, so
+ *  windows of its own. None of that is something a player asked for, so
  *  the client suppresses all of it and these switches hand it back to whoever
  *  is actually debugging a connection or a generator run.
  *
@@ -2833,6 +2845,12 @@ export type Draft = {
 	current: number,
 	/**  The pick that can still be taken back. */
 	lastPick: DraftPick | null,
+	/**
+	 *  A bounty auction rather than a pick order (`draft.auction`): captains
+	 *  buy players with play money on the website, `order` stays empty, and
+	 *  the teams fill as players are sold.
+	 */
+	auction?: boolean,
 };
 
 /**
@@ -2843,6 +2861,21 @@ export type DraftImage = {
 	name: string,
 	data: string,
 };
+
+/**
+ *  The order a captains draft's captains pick in: the service's `draftOrder`.
+ *
+ *  Three since the website added "snake last" (#820). A yes/no "snakes" read
+ *  that one as linear, showed it so, and wrote `linear` back over it when an
+ *  organiser saved the format from the client.
+ */
+export type DraftOrder =
+/**  The bottom seed first, on every pass. */
+"linear" |
+/**  Captain 1 first: 1 to N, then N to 1. */
+"snake" |
+/**  The last captain first: N to 1, then 1 to N. */
+"snakeLast";
 
 export type DraftPick = {
 	playerId: string,
@@ -3285,8 +3318,8 @@ export type FormatDraft = {
 	teamSize: number,
 	formation: Formation,
 	bracketKind: BracketKind,
-	/**  Whether the draft order snakes back on every other pass. */
-	draftSnakes: boolean,
+	/**  The order captains pick in. */
+	draftOrder: DraftOrder,
 };
 
 /**  How teams come together. */
@@ -3790,6 +3823,17 @@ export type GamePreferences = {
 	 *  `ForceAffinity = "true"`. On by default, as in both reference clients.
 	 */
 	forceAffinity?: boolean,
+	/**
+	 *  Start Forged Alliance through FAF's debugger, FADeepProbe, which adds
+	 *  what it learns about a crash to the game's log (the Java client's
+	 *  "Use FAF Debugger when starting Forged Alliance").
+	 *
+	 *  The debugger is downloaded from FAForever's own GitHub releases when
+	 *  this is switched on, into the client's data folder. A launch with this
+	 *  on and no debugger on disk starts the game directly, as the Java client
+	 *  does. Off by default: it is a diagnostic aid. Windows only.
+	 */
+	fafDebugger?: boolean,
 };
 
 /**
@@ -3817,6 +3861,7 @@ export type GamePreferencesPatch = {
 	companions?: CompanionProgram[],
 	autoUpdateMapAndMods?: boolean,
 	forceAffinity?: boolean,
+	fafDebugger?: boolean,
 };
 
 export type GeneralPreferences = {
@@ -8180,9 +8225,19 @@ export type PlayerLeaguePlacement = {
 export type PlayerLobbyRating = {
 	leaderboard: string,
 	rating: number,
-	/**  TrueSkill parameters passed to Forged Alliance for the in-game lobby. */
-	mean: number,
-	deviation: number,
+	/**
+	 *  TrueSkill parameters passed to Forged Alliance for the in-game lobby,
+	 *  exactly as the server sent them.
+	 *
+	 *  Not rounded to whole numbers (#816). Forged Alliance makes the rating
+	 *  it shows from this pair, `floor(mean - 3 * deviation)`, so a deviation
+	 *  rounded by up to half a point moved the in-game rating by up to one and
+	 *  a half, and with the mean's own rounding and the floor the game showed
+	 *  a rating up to three points off the one the client, the server and the
+	 *  website agree on.
+	 */
+	mean: number | null,
+	deviation: number | null,
 	/**  Zero when the lobby omitted the count. */
 	gamesPlayed: number,
 };
@@ -11662,6 +11717,11 @@ export type Tourney = {
 	 *  reopened to everyone the first time somebody corrected its name.
 	 */
 	signupMode: SignupMode,
+	/**
+	 *  Whether nobody signs up without a Discord username on their account
+	 *  (#820). The service refuses such a signup, so the client asks first.
+	 */
+	requireDiscord: boolean,
 	vetoEnabled: boolean,
 	rating: RatingGate,
 	/**
@@ -11712,11 +11772,8 @@ export type Tourney = {
 	 *  They become the captains of the teams the service creates.
 	 */
 	pendingCaptains: string[],
-	/**
-	 *  Whether the draft order snakes back on every other pass, rather than
-	 *  running the same way each time.
-	 */
-	draftSnakes: boolean,
+	/**  The order the captains pick in. */
+	draftOrder: DraftOrder,
 	/**
 	 *  Whether this event's results came from somewhere else.
 	 *
@@ -12557,10 +12614,10 @@ export type TourneyDraft = {
 	/**  The lower bound the organiser wants, or 0. Display only. */
 	minTeams: number,
 	/**
-	 *  Whether the draft snakes back on every other pass. Only read for a
-	 *  captains draft, and sent only then.
+	 *  The order captains pick in. Only read for a captains draft, and sent
+	 *  only then.
 	 */
-	draftSnakes: boolean,
+	draftOrder: DraftOrder,
 	/**
 	 *  Create it as a proposal to the TD team rather than to host it (#569).
 	 *  Only read on creation; a proposal is always created as community.
@@ -13444,6 +13501,11 @@ export type TourneyTeam = {
 	 *  other direction.
 	 */
 	invites: TeamRequest[],
+	/**
+	 *  Withdrawn from a running Swiss by an organiser (`withdrawn.round`): the
+	 *  rounds it had played. The team keeps its record and is drawn no more.
+	 */
+	withdrawnAfter?: number | null,
 };
 
 /**
@@ -14964,7 +15026,17 @@ export type UploadStatus = { type: "idle" } |
 } } |
 /**  Mods only: the archive is in storage and the API is being told. */
 { type: "finishing" } | { type: "succeeded" } | { type: "failed"; payload: {
+	/**  One sentence for the dialog. */
 	reason: string,
+	/**
+	 *  Everything known about the failure, for a FAF administrator rather
+	 *  than for the author: which request failed, its status, where it
+	 *  went and the server's whole answer. The dialog shows it folded,
+	 *  with a button to copy it (#813). Empty where there is nothing
+	 *  beyond the reason, such as a folder name refused before anything
+	 *  was sent.
+	 */
+	details?: string,
 } };
 
 export type UploadsCommand = { type: "open"; payload: {

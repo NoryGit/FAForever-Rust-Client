@@ -303,49 +303,7 @@ export function AdvancedReplayFilters({ form, set, setRange, tagOptions, selecte
       {hasLocalFilter(form) && (
         <p className="muted vault-search-note">{t("replays.filters.localFilterNote")}</p>
       )}
-
-      {/* The one piece of behaviour that is invisible but load-bearing:
-          both reference clients cap an otherwise unbounded filtered search
-          to the recent past so the API doesn't time out. Saying so beats
-          having the user wonder where their 2019 replays went. */}
-      {!form.after && hasNarrowingFilter(form) && (
-        <p className="muted vault-search-note">
-          {t(form.player
-            ? "replays.filters.dateFloorWithPlayer"
-            : "replays.filters.dateFloor")}
-        </p>
-      )}
     </div>
-  );
-}
-
-/** Mirrors `ReplayQuery::has_narrowing_filter` in faf-domain. */
-function hasNarrowingFilter(q: ReplayQuery): boolean {
-  return (
-    !!q.player ||
-    !!q.map ||
-    !!q.mapAuthor ||
-    !!q.title ||
-    !!q.replayId ||
-    !!q.host ||
-    q.featuredMods.length > 0 ||
-    q.leaderboards.length > 0 ||
-    q.factions.length > 0 ||
-    q.victoryConditions.length > 0 ||
-    q.minRating !== null ||
-    q.maxRating !== null ||
-    q.minReviewScore !== null ||
-    q.maxReviewScore !== null ||
-    q.minDurationMinutes !== null ||
-    q.maxDurationMinutes !== null ||
-    q.mapMinPlayers !== null ||
-    q.mapMaxPlayers !== null ||
-    q.minPlayers !== null ||
-    q.maxPlayers !== null ||
-    q.mapMinSizeKm !== null ||
-    q.mapMaxSizeKm !== null ||
-    q.rankedMapOnly ||
-    q.onlyRanked
   );
 }
 

@@ -26,6 +26,7 @@ import { Icon } from "../../../design-system/Icon";
 import type {
   DescImageAnswer,
   CopySource,
+  DraftOrder,
   Prize,
   Tourney,
   TourneyDraft,
@@ -629,11 +630,12 @@ export function TournamentForm({
               <label className="tournament-field">
                 <span>{t("tournaments.form.draftOrder")}</span>
                 <select
-                  value={draft.draftSnakes ? "snake" : "linear"}
-                  onChange={(changed) => set({ draftSnakes: changed.target.value === "snake" })}
+                  value={draft.draftOrder}
+                  onChange={(changed) => set({ draftOrder: changed.target.value as DraftOrder })}
                 >
                   <option value="linear">{t("tournaments.form.draftLinear")}</option>
                   <option value="snake">{t("tournaments.form.draftSnake")}</option>
+                  <option value="snakeLast">{t("tournaments.form.draftSnakeLast")}</option>
                 </select>
               </label>
             )}

@@ -98,16 +98,14 @@ describe("personalReplayQuery", () => {
 });
 
 describe("the date floor toggle", () => {
-  it("gives the landing query a visible bound instead of the backend's hidden one", () => {
+  it("gives the landing query a visible bound", () => {
     const query = personalReplayQuery("TestPlayer", isoDaysAgo(365));
-    // Non-empty `after` is what suppresses `ReplayQuery::fallback_months`, so
-    // the six-month floor no longer applies behind the user's back.
+    // The landing page is the recent past, and says so in the date field.
     expect(query.after).not.toBe("");
   });
 
-  it("expresses all-time as a bound older than any replay, not as no bound", () => {
-    // An empty `after` would hand the decision back to the backend floor, which
-    // is the opposite of what turning the toggle off means.
+  it("expresses all-time as a bound older than any replay", () => {
+    // Saved searches carry this value, so it has to keep meaning all of history.
     expect(ALL_TIME_AFTER).not.toBe("");
     expect(Number(ALL_TIME_AFTER.slice(0, 4))).toBeLessThan(2011);
   });

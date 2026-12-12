@@ -12,6 +12,12 @@ import { useAppStore } from "../../store/store";
  * `duringGames` keeps the work running while a game or replay runs, for the
  * rare display that is read precisely then: a matchmaker search counting down
  * while its player watches a replay.
+ *
+ * A focused window counts as shown whatever `visibilityState` says. WebView2
+ * can go on reporting "hidden" after Windows wakes from sleep, until the
+ * window is moved or minimised and restored, and everything on this hook then
+ * stood still: every lobby in the browser read "Now", new ones included
+ * (#822). A window the player is clicking in is not hidden.
  */
 export function useForegroundInterval(callback: () => void, delay: number, enabled = true, duringGames = false) {
   const gameActive = useAppStore((store) =>
@@ -31,7 +37,8 @@ export function useForegroundInterval(callback: () => void, delay: number, enabl
     };
     const stop = () => { clearTimeout(timer); timer = undefined; };
     const update = () => {
-      const wanted = enabled && !gameActive && document.visibilityState !== "hidden";
+      const shown = document.visibilityState !== "hidden" || document.hasFocus();
+      const wanted = enabled && !gameActive && shown;
       if (wanted === (timer !== undefined)) return;
       stop();
       if (!wanted) return;
@@ -41,9 +48,13 @@ export function useForegroundInterval(callback: () => void, delay: number, enabl
     };
     update();
     document.addEventListener("visibilitychange", update);
+    window.addEventListener("focus", update);
+    window.addEventListener("blur", update);
     return () => {
       stop();
       document.removeEventListener("visibilitychange", update);
+      window.removeEventListener("focus", update);
+      window.removeEventListener("blur", update);
     };
   }, [delay, enabled, gameActive]);
 }

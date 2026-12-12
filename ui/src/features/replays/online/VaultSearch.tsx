@@ -210,11 +210,9 @@ export function VaultSearch({ featuredMods, leaderboards, self, friends, initial
             ...base,
             player: self,
             exactPlayer: true,
-            // Explicit, for the same reason `personalReplayQuery` is: a player
-            // filter counts as narrowing, so leaving this empty hands the
-            // backend's invisible six-month floor
-            // (`ReplayQuery::fallback_months`) a search the user thinks is
-            // unbounded. One year, and it shows up in the date field.
+            // Explicit, for the same reason `personalReplayQuery` is: one
+            // year, shown in the date field and switched off with "Recent
+            // only". Left empty, an exact login would search all of history.
             after: isoDaysAgo(365),
           }
         : preset === "highestRated"
@@ -223,13 +221,12 @@ export function VaultSearch({ featuredMods, leaderboards, self, friends, initial
               sortBy: "reviewScore",
               sortDescending: true,
               minReviewScore: 4,
-              // An explicit bound, because `minReviewScore` counts as a
-              // narrowing filter and the backend then silently applies its
-              // 3-month cost floor (`ReplayQuery::fallback_months`). Almost
-              // nobody reviews a replay, so "best reviewed" was really "best
-              // reviewed since May" and returned a handful of results. Three
-              // years still bounds the query, and being explicit means the
-              // date shows up in the form instead of being invisible.
+              // An explicit bound, from when the backend silently floored a
+              // filtered search to three months: almost nobody reviews a
+              // replay, so "best reviewed" was really "best reviewed since
+              // May" and returned a handful of results. The backend floors
+              // nothing now; three years keeps the preset about the recent
+              // game, and the date shows up in the form.
               after: isoDaysAgo(365 * 3),
             }
           : base;
@@ -445,9 +442,8 @@ export function VaultSearch({ featuredMods, leaderboards, self, friends, initial
               ...form,
               player: login,
               exactPlayer: true,
-              // The same explicit bound "My replays" sets, and for the same
-              // reason: a player filter counts as narrowing, so an empty
-              // `after` hands the backend its invisible six-month floor.
+              // The same explicit, visible bound "My replays" sets, which
+              // "Recent only" switches off.
               after: isoDaysAgo(365),
               page: 1,
             };

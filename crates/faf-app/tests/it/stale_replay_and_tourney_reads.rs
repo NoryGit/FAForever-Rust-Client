@@ -1275,6 +1275,7 @@ impl TourneyChatPort for GatedChat {
             system: false,
             reply_to: None,
             everyone: false,
+            from_discord: false,
         }])
     }
 

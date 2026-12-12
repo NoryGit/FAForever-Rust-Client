@@ -285,6 +285,19 @@ export const native = {
     return invoke<number>("map_generator_automatic_instances", { mapSize });
   },
 
+  /**
+   * The version of FAF's debugger on disk: null before it has been
+   * downloaded, an empty string when its version is unknown.
+   */
+  fafDebuggerVersion(): Promise<string | null> {
+    return invoke<string | null>("faf_debugger_version");
+  },
+
+  /** Download the newest FAF debugger, resolving with its version. */
+  updateFafDebugger(): Promise<string> {
+    return invoke<string>("update_faf_debugger");
+  },
+
   /** Which engine the interface is being rendered by. */
   webviewEngine(): Promise<WebviewEngine> {
     return invoke<WebviewEngine>("webview_engine");

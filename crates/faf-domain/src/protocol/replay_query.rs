@@ -26,12 +26,17 @@
 //! runs once per name and intersects the game ids
 //! ([`intersect_game_ids`], [`ids_filter`]).
 //!
-//! **Unbounded searches get a date floor.** The Python client's comment is
-//! blunt about why: a filtered query with no time bound can take the database
-//! tens of seconds. It therefore adds `startTime=ge=<3 months ago>` (6 months
-//! when a player name narrows it) whenever the user set filters but no
-//! explicit dates. [`ReplayQuery::fallback_months`] is that rule; the caller
-//! supplies the resulting timestamp so this module stays clock-free.
+//! **No search gets a date bound it did not ask for.** The Python client adds
+//! `startTime=ge=<3 months ago>` (6 with a player name) to any filtered search
+//! without dates, on the grounds that an unbounded one can cost the database
+//! tens of seconds, and this client used to copy it. It hid half of what the
+//! Java client finds, and for a player who stopped playing a while ago, all of
+//! it. The Java client only preselects a year in its date filter, which the
+//! reader can clear. Here an empty `after` means all of history, which is
+//! also what the unticked "Recent only" says. The cost the floor guarded
+//! against is held down another way: every search asks the API for the one
+//! page it shows, so an unbounded search reads no more rows than a bounded
+//! one.
 
 use std::collections::HashSet;
 
@@ -261,36 +266,6 @@ impl Default for ReplayQuery {
 }
 
 impl ReplayQuery {
-    /// Whether the user narrowed the search at all (dates aside).
-    fn has_narrowing_filter(&self) -> bool {
-        !self.player.is_empty()
-            || self.player_slot.is_some_and(|slot| slot > 0)
-            || !self.map.is_empty()
-            || !self.map_author.is_empty()
-            || !self.title.is_empty()
-            || !self.replay_id.is_empty()
-            || !self.replay_ids.is_empty()
-            || !self.host.is_empty()
-            || !self.featured_mods.is_empty()
-            || !self.leaderboards.is_empty()
-            || !self.factions.is_empty()
-            || !self.victory_conditions.is_empty()
-            || self.min_rating.is_some()
-            || self.max_rating.is_some()
-            || self.min_review_score.is_some()
-            || self.max_review_score.is_some()
-            || self.min_duration_minutes.is_some()
-            || self.max_duration_minutes.is_some()
-            || self.map_min_players.is_some()
-            || self.map_max_players.is_some()
-            || self.min_players.is_some()
-            || self.max_players.is_some()
-            || self.map_min_size_km.is_some()
-            || self.map_max_size_km.is_some()
-            || self.ranked_map_only
-            || self.only_ranked
-    }
-
     /// The logins this query searches for, in the order they were typed.
     ///
     /// The field is one comma-separated box (the Java client's is too), and
@@ -356,27 +331,6 @@ impl ReplayQuery {
     pub fn needs_local_scan(&self) -> bool {
         self.has_local_filter() || self.sort_by.sorts_locally()
     }
-
-    /// How far back an otherwise unbounded search should reach, in months.
-    ///
-    /// `None` when the query already has an explicit `after` bound, or when it
-    /// has no filters at all (the plain newest-first feed is cheap: the API
-    /// just takes the first page of an index scan). Otherwise the Python
-    /// client's rule: 3 months, or 6 when a player name is doing the narrowing.
-    ///
-    /// Also `None` for a lookup by game id. The id is the primary key, so the
-    /// query is cheap without a bound, and a bound only hides what was asked
-    /// for: a replay tagged a year ago (#324), or an old id typed by hand.
-    pub fn fallback_months(&self) -> Option<u32> {
-        if !self.after.is_empty()
-            || !self.has_narrowing_filter()
-            || !self.replay_id.is_empty()
-            || !self.replay_ids.is_empty()
-        {
-            return None;
-        }
-        Some(if self.player.is_empty() { 3 } else { 6 })
-    }
 }
 
 /// Widen a bare `YYYY-MM-DD` into the full instant the API demands.
@@ -385,7 +339,7 @@ impl ReplayQuery {
 /// `Could not load vault: Invalid value: 2025-08-14`. Both the date pickers
 /// (an `<input type="date">` yields `YYYY-MM-DD`) and the "Last year" preset
 /// produced exactly that, so every dated search failed while the internal
-/// fallback bound, which is already a full RFC 3339 instant, worked fine.
+/// fallback bound of the time, already a full RFC 3339 instant, worked fine.
 ///
 /// `before` is expanded to the *end* of its day: the bound is documented as
 /// inclusive, and "before the 14th" meaning "excluding all of the 14th" is not
@@ -410,20 +364,12 @@ fn as_instant(value: &str, end_of_day: bool) -> String {
 
 /// Build the RSQL `filter` parameter, or `None` when nothing narrows the search.
 ///
-/// `fallback_after` is the timestamp computed from [`ReplayQuery::fallback_months`]
-///: passed in rather than derived here so this stays clock-free (same posture
-/// as chat message timestamps being stamped by the port).
-///
 /// `player` is the one login this filter narrows to, overriding the query's
 /// player field. A multi-player search calls this once per name and intersects
 /// the results, because two logins in one filter match nothing: see the module
 /// docs. `None` uses the query's field as typed, which is what the single-name
 /// and no-name searches want.
-pub fn build_filter(
-    query: &ReplayQuery,
-    fallback_after: Option<&str>,
-    player: Option<&str>,
-) -> Option<String> {
+pub fn build_filter(query: &ReplayQuery, player: Option<&str>) -> Option<String> {
     let mut clauses: Vec<String> = Vec::new();
     for player_name in player.map_or_else(|| query.player_names(), |name| vec![name]) {
         let pattern = if query.exact_player {
@@ -436,7 +382,7 @@ pub fn build_filter(
         }
     }
     clauses.extend(slot_clause(query));
-    clauses.extend(common_clauses(query, fallback_after));
+    clauses.extend(common_clauses(query));
     join_clauses(clauses)
 }
 
@@ -473,7 +419,7 @@ pub fn build_scan_filter(
     if let Some(id) = before_id {
         clauses.push(format!(r#"id=lt="{id}""#));
     }
-    clauses.extend(common_clauses(query, None));
+    clauses.extend(common_clauses(query));
     join_clauses(clauses)
 }
 
@@ -541,7 +487,7 @@ fn join_clauses(clauses: Vec<String>) -> Option<String> {
 
 /// Every clause except the player field, which the two builders above spell
 /// differently.
-fn common_clauses(query: &ReplayQuery, fallback_after: Option<&str>) -> Vec<String> {
+fn common_clauses(query: &ReplayQuery) -> Vec<String> {
     let mut clauses: Vec<String> = Vec::new();
 
     if query.only_ranked {
@@ -629,8 +575,6 @@ fn common_clauses(query: &ReplayQuery, fallback_after: Option<&str>) -> Vec<Stri
             r#"startTime=ge="{}""#,
             escape(&as_instant(&query.after, false))
         ));
-    } else if let Some(fallback) = fallback_after {
-        clauses.push(format!(r#"startTime=ge="{}""#, escape(fallback)));
     }
     if !query.before.is_empty() {
         clauses.push(format!(
@@ -873,7 +817,7 @@ mod tests {
 
     #[test]
     fn an_empty_query_has_no_filter() {
-        assert_eq!(build_filter(&query(), None, None), None);
+        assert_eq!(build_filter(&query(), None), None);
     }
 
     #[test]
@@ -887,30 +831,28 @@ mod tests {
             ..query()
         };
         assert_eq!(
-            build_filter(&q, None, None).unwrap(),
+            build_filter(&q, None).unwrap(),
             r#"(playerStats.player.login=="Seraphim-Noob";playerStats.startSpot=="8")"#
         );
         assert_eq!(
             build_scan_filter(&q, &[42], None).unwrap(),
             r#"(playerStats.player.id=in=("42");playerStats.startSpot=="8")"#
         );
-        // On its own it still narrows, and it counts as narrowing for the
-        // date floor an unbounded search gets.
+        // On its own it still narrows.
         let alone = ReplayQuery {
             player_slot: Some(3),
             ..query()
         };
         assert_eq!(
-            build_filter(&alone, None, None).unwrap(),
+            build_filter(&alone, None).unwrap(),
             r#"(playerStats.startSpot=="3")"#
         );
-        assert_eq!(alone.fallback_months(), Some(3));
         // Nothing below slot 1 is a slot.
         let zero = ReplayQuery {
             player_slot: Some(0),
             ..query()
         };
-        assert_eq!(build_filter(&zero, None, None), None);
+        assert_eq!(build_filter(&zero, None), None);
     }
 
     #[test]
@@ -921,7 +863,7 @@ mod tests {
         };
         assert!(q.exact_player, "the default is the narrow one");
         assert_eq!(
-            build_filter(&q, None, None).unwrap(),
+            build_filter(&q, None).unwrap(),
             r#"(playerStats.player.login=="Stormlord")"#,
             "no wildcards, so Stormlord2 is not in the results"
         );
@@ -935,7 +877,7 @@ mod tests {
             ..query()
         };
         assert_eq!(
-            build_filter(&q, None, None).unwrap(),
+            build_filter(&q, None).unwrap(),
             r#"(playerStats.player.login=="*Stormlord*")"#
         );
     }
@@ -952,11 +894,11 @@ mod tests {
         };
         assert_eq!(q.player_names(), vec!["Stormlord", "Foley"]);
         assert_eq!(
-            build_filter(&q, None, Some("Stormlord")).unwrap(),
+            build_filter(&q, Some("Stormlord")).unwrap(),
             r#"(playerStats.player.login=="Stormlord";(mapVersion.map.displayName=="*Setons*",mapVersion.folderName=="*Setons*"))"#
         );
         assert_eq!(
-            build_filter(&q, None, Some("Foley")).unwrap(),
+            build_filter(&q, Some("Foley")).unwrap(),
             r#"(playerStats.player.login=="Foley";(mapVersion.map.displayName=="*Setons*",mapVersion.folderName=="*Setons*"))"#
         );
 
@@ -965,7 +907,7 @@ mod tests {
             ..q
         };
         assert_eq!(
-            build_filter(&q_wide, None, Some("Foley")).unwrap(),
+            build_filter(&q_wide, Some("Foley")).unwrap(),
             r#"(playerStats.player.login=="*Foley*";(mapVersion.map.displayName=="*Setons*",mapVersion.folderName=="*Setons*"))"#
         );
     }
@@ -1012,11 +954,6 @@ mod tests {
             player: "Stormlord, Foley".into(),
             ..query()
         };
-        assert_eq!(
-            q.fallback_months(),
-            Some(6),
-            "the single-name path still has one"
-        );
         assert!(!build_scan_filter(&q, &[42], None)
             .unwrap()
             .contains("startTime"));
@@ -1115,7 +1052,7 @@ mod tests {
             ..query()
         };
         assert_eq!(
-            build_filter(&q, None, None).unwrap(),
+            build_filter(&q, None).unwrap(),
             r#"(validity=="VALID";(mapVersion.map.displayName=="*Setons*",mapVersion.folderName=="*Setons*"))"#
         );
     }
@@ -1128,7 +1065,7 @@ mod tests {
             max_rating: Some(2000),
             ..query()
         };
-        let filter = build_filter(&q, None, None).unwrap();
+        let filter = build_filter(&q, None).unwrap();
         assert!(filter.contains(r#"meanBefore=ge="1800""#), "{filter}");
         assert!(filter.contains(r#"meanBefore=le="2300""#), "{filter}");
     }
@@ -1159,7 +1096,7 @@ mod tests {
         };
         // Nothing about the count reaches the API: RSQL cannot count a
         // to-many relation, which is why this filter exists at all.
-        let filter = build_filter(&q, None, None).unwrap_or_default();
+        let filter = build_filter(&q, None).unwrap_or_default();
         assert!(!filter.contains("playerStats"), "{filter}");
         assert!(q.has_local_filter());
 
@@ -1188,7 +1125,7 @@ mod tests {
             max_duration_minutes: Some(60),
             ..query()
         };
-        let filter = build_filter(&q, None, None).unwrap();
+        let filter = build_filter(&q, None).unwrap();
         assert!(filter.contains(r#"replayTicks=ge="6000""#), "{filter}");
         assert!(filter.contains(r#"replayTicks=le="36000""#), "{filter}");
     }
@@ -1203,7 +1140,7 @@ mod tests {
             host: "Stormlord".into(),
             ..query()
         };
-        let filter = build_filter(&q, None, None).unwrap();
+        let filter = build_filter(&q, None).unwrap();
         for expected in [
             r#"(mapVersion.map.displayName=="*Setons*",mapVersion.folderName=="*Setons*")"#,
             r#"mapVersion.map.author.login=="*Ozonex*""#,
@@ -1223,7 +1160,7 @@ mod tests {
             title: "Cup".into(),
             ..query()
         };
-        let filter = build_filter(&q, None, Some("Nuggets")).unwrap();
+        let filter = build_filter(&q, Some("Nuggets")).unwrap();
         assert!(
             filter.contains(r#"playerStats.player.login=="Nuggets""#),
             "{filter}"
@@ -1247,7 +1184,7 @@ mod tests {
             factions: vec![1, 2, 3, 4, 5, 9],
             ..query()
         };
-        let filter = build_filter(&q, None, None).unwrap();
+        let filter = build_filter(&q, None).unwrap();
         assert!(
             filter.contains(r#"playerStats.faction=in=("UEF","AEON","CYBRAN","SERAPHIM","NOMAD")"#),
             "{filter}"
@@ -1263,7 +1200,7 @@ mod tests {
             victory_conditions: vec!["DEMORALIZATION".into()],
             ..query()
         };
-        let filter = build_filter(&q, None, None).unwrap();
+        let filter = build_filter(&q, None).unwrap();
         for expected in [
             r#"featuredMod.technicalName=in=("faf","ladder1v1")"#,
             r#"playerStats.ratingChanges.leaderboard.technicalName=in=("global")"#,
@@ -1275,25 +1212,6 @@ mod tests {
     }
 
     #[test]
-    fn a_lookup_by_game_id_is_not_bounded_in_time() {
-        let tagged = ReplayQuery {
-            replay_ids: vec!["1234".into()],
-            ..query()
-        };
-        assert_eq!(tagged.fallback_months(), None);
-        let typed = ReplayQuery {
-            replay_id: "1234".into(),
-            ..query()
-        };
-        assert_eq!(typed.fallback_months(), None);
-        let named = ReplayQuery {
-            player: "Ada".into(),
-            ..query()
-        };
-        assert_eq!(named.fallback_months(), Some(6));
-    }
-
-    #[test]
     fn coop_beside_leaderboards_is_either_not_both() {
         let q = ReplayQuery {
             featured_mods: vec!["coop".into(), "fafbeta".into()],
@@ -1301,7 +1219,7 @@ mod tests {
             ..query()
         };
         assert_eq!(
-            build_filter(&q, None, None).unwrap(),
+            build_filter(&q, None).unwrap(),
             r#"((featuredMod.technicalName=="coop",(playerStats.ratingChanges.leaderboard.technicalName=in=("global","ladder_1v1");featuredMod.technicalName=in=("fafbeta"))))"#
         );
         // Co-op alone, and boards alone, are the plain clauses they always were.
@@ -1310,7 +1228,7 @@ mod tests {
             ..query()
         };
         assert_eq!(
-            build_filter(&coop, None, None).unwrap(),
+            build_filter(&coop, None).unwrap(),
             r#"(featuredMod.technicalName=in=("coop"))"#
         );
     }
@@ -1324,7 +1242,7 @@ mod tests {
             factions: vec![],
             ..query()
         };
-        assert_eq!(build_filter(&q, None, None), None);
+        assert_eq!(build_filter(&q, None), None);
     }
 
     #[test]
@@ -1334,7 +1252,7 @@ mod tests {
             max_review_score: Some(5.0),
             ..query()
         };
-        let filter = build_filter(&q, None, None).unwrap();
+        let filter = build_filter(&q, None).unwrap();
         assert!(
             filter.contains(r#"reviewsSummary.averageScore=ge="4""#),
             "{filter}"
@@ -1355,7 +1273,7 @@ mod tests {
             map_max_size_km: Some(20),
             ..query()
         };
-        let filter = build_filter(&q, None, None).unwrap();
+        let filter = build_filter(&q, None).unwrap();
         assert!(
             filter.contains(r#"mapVersion.maxPlayers=ge="4""#),
             "{filter}"
@@ -1374,7 +1292,7 @@ mod tests {
             ranked_map_only: true,
             ..query()
         };
-        assert!(build_filter(&q, None, None)
+        assert!(build_filter(&q, None)
             .unwrap()
             .contains(r#"mapVersion.ranked=="true""#));
     }
@@ -1437,7 +1355,7 @@ mod tests {
         // Date-only bounds are widened to instants: the API rejects a bare
         // date against `startTime`, which is what broke every dated search.
         assert_eq!(
-            build_filter(&q, None, None).unwrap(),
+            build_filter(&q, None).unwrap(),
             r#"(startTime=ge="2024-01-01T00:00:00Z";startTime=le="2024-02-01T23:59:59Z")"#
         );
     }
@@ -1449,7 +1367,7 @@ mod tests {
             ..query()
         };
         assert!(
-            build_filter(&q, None, None)
+            build_filter(&q, None)
                 .unwrap()
                 .contains(r#"startTime=ge="2024-01-01T12:30:00Z""#),
             "an explicit instant must not be rewritten"
@@ -1464,70 +1382,54 @@ mod tests {
             before: "2024-02-01".into(),
             ..query()
         };
-        assert!(build_filter(&q, None, None)
+        assert!(build_filter(&q, None)
             .unwrap()
             .contains("2024-02-01T23:59:59Z"));
     }
 
     #[test]
-    fn an_unfiltered_query_needs_no_date_floor() {
-        // The plain newest-first feed is cheap; don't hide older results from it.
-        assert_eq!(query().fallback_months(), None);
-    }
+    fn no_search_is_bounded_in_time_unless_the_user_set_a_date() {
+        // "Replays" on a player card, in the leaderboard or in the chat menu
+        // sends an exact login and no date. With the floor this client used to
+        // add, somebody who last played two years ago had no replays at all.
+        for q in [
+            ReplayQuery {
+                player: "Stormlord".into(),
+                ..query()
+            },
+            ReplayQuery {
+                player: "storm".into(),
+                exact_player: false,
+                ..query()
+            },
+            ReplayQuery {
+                map: "Setons".into(),
+                ..query()
+            },
+            ReplayQuery {
+                only_ranked: true,
+                ..query()
+            },
+            ReplayQuery {
+                replay_id: "1234".into(),
+                ..query()
+            },
+        ] {
+            let filter = build_filter(&q, None).unwrap();
+            assert!(!filter.contains("startTime"), "{filter}");
+        }
 
-    #[test]
-    fn a_filtered_query_gets_a_three_month_floor() {
-        let q = ReplayQuery {
+        let dated = ReplayQuery {
             map: "Setons".into(),
-            ..query()
-        };
-        assert_eq!(q.fallback_months(), Some(3));
-    }
-
-    #[test]
-    fn a_player_search_gets_a_six_month_floor() {
-        // A login narrows the query enough that the database can afford more.
-        let q = ReplayQuery {
-            player: "Stormlord".into(),
-            ..query()
-        };
-        assert_eq!(q.fallback_months(), Some(6));
-    }
-
-    #[test]
-    fn an_explicit_after_suppresses_the_fallback() {
-        let q = ReplayQuery {
-            map: "Setons".into(),
-            after: "2020-01-01".into(),
-            ..query()
-        };
-        assert_eq!(q.fallback_months(), None);
-    }
-
-    #[test]
-    fn the_fallback_is_applied_only_when_after_is_empty() {
-        let q = ReplayQuery {
-            map: "Setons".into(),
-            ..query()
-        };
-        let filter = build_filter(&q, Some("2024-01-01T00:00:00Z"), None).unwrap();
-        assert!(
-            filter.contains(r#"startTime=ge="2024-01-01T00:00:00Z""#),
-            "{filter}"
-        );
-
-        let explicit = ReplayQuery {
             after: "2020-06-01".into(),
-            ..q
+            ..query()
         };
-        let filter = build_filter(&explicit, Some("2024-01-01T00:00:00Z"), None).unwrap();
-        // Widened to an instant like any other date-only bound; the point of
-        // this case is that the explicit bound wins over the fallback.
+        let filter = build_filter(&dated, None).unwrap();
+        // Widened to an instant like any other date-only bound.
         assert!(
             filter.contains(r#"startTime=ge="2020-06-01T00:00:00Z""#),
             "{filter}"
         );
-        assert!(!filter.contains("2024-01-01"), "{filter}");
     }
 
     #[test]
@@ -1540,18 +1442,9 @@ mod tests {
             ..query()
         };
         assert_eq!(
-            build_filter(&q, None, None).unwrap(),
+            build_filter(&q, None).unwrap(),
             r#"(playerStats.player.login=="abc")"#
         );
-    }
-
-    #[test]
-    fn only_ranked_alone_counts_as_narrowing() {
-        let q = ReplayQuery {
-            only_ranked: true,
-            ..query()
-        };
-        assert_eq!(q.fallback_months(), Some(3));
     }
 
     #[test]
@@ -1563,7 +1456,7 @@ mod tests {
             ..query()
         };
         assert_eq!(
-            build_filter(&q, None, None).unwrap(),
+            build_filter(&q, None).unwrap(),
             r#"((mapVersion.map.displayName=="*scmp_009*",mapVersion.folderName=="*scmp_009*"))"#
         );
     }
@@ -1582,7 +1475,7 @@ mod tests {
             map: "Seton's Clutch".into(),
             ..query()
         };
-        let filter = build_filter(&q, None, None).unwrap();
+        let filter = build_filter(&q, None).unwrap();
         assert!(
             filter.contains(r#"mapVersion.map.displayName=="*s Clutch*""#),
             "{filter}"
@@ -1598,7 +1491,7 @@ mod tests {
             map: "**".into(),
             ..query()
         };
-        let filter = build_filter(&q, None, None).unwrap();
+        let filter = build_filter(&q, None).unwrap();
         assert!(
             filter.contains(r#"mapVersion.map.displayName=="*""#),
             "{filter}"

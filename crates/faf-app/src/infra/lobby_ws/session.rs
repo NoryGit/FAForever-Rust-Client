@@ -447,8 +447,8 @@ impl PlayerDirectory {
                         Some(vec![PlayerLobbyRating {
                             leaderboard: "global".into(),
                             rating: whole_points(rating)?,
-                            mean: whole_points(rating)?,
-                            deviation: 0,
+                            mean: rating,
+                            deviation: 0.0,
                             games_played: 0,
                         }])
                     })
@@ -978,15 +978,15 @@ mod tests {
                 PlayerLobbyRating {
                     leaderboard: "global".into(),
                     rating: 1200,
-                    mean: 1800,
-                    deviation: 200,
+                    mean: 1800.0,
+                    deviation: 200.0,
                     games_played: 374,
                 },
                 PlayerLobbyRating {
                     leaderboard: "ladder_1v1".into(),
                     rating: 1200,
-                    mean: 1500,
-                    deviation: 100,
+                    mean: 1500.0,
+                    deviation: 100.0,
                     games_played: 42,
                 },
             ]

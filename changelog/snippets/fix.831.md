@@ -1,0 +1,1 @@
+- Replay searches without a start date now reach back through all of FAF's history, so you can look through every game a player ever played.

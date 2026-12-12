@@ -113,6 +113,8 @@ describe("the open captains' draft", () => {
 
   it("pauses while hidden and refreshes the current event after returning", async () => {
     const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    // A focused window counts as shown whatever it reports (#822).
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
     mount();
     await advance(0);
     clearSentCommands();

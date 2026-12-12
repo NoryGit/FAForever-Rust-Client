@@ -1135,12 +1135,13 @@ fn sync_launch_preferences(ctx: &ServiceCtx, out: &EventSink) {
                 state.settings.game.steam_presence,
             )
         });
-    let (borderless_window, multiple_instances, force_affinity, companions) =
-        out.with_state(|state| {
+    let (borderless_window, multiple_instances, force_affinity, faf_debugger, companions) = out
+        .with_state(|state| {
             (
                 state.settings.game.borderless_window,
                 state.settings.game.allow_multiple_instances,
                 state.settings.game.force_affinity,
+                state.settings.game.faf_debugger,
                 state.settings.game.companions.clone(),
             )
         });
@@ -1149,6 +1150,7 @@ fn sync_launch_preferences(ctx: &ServiceCtx, out: &EventSink) {
     ctx.ports.process.set_additional_arguments(arguments);
     ctx.ports.process.set_steam_presence(steam_presence);
     ctx.ports.process.set_borderless_window(borderless_window);
+    ctx.ports.process.set_faf_debugger(faf_debugger);
     ctx.ports.process.set_multiple_instances(multiple_instances);
     ctx.ports.process.set_companions(companions);
     // The two halves of "run a Windows game on Linux" arrive from two

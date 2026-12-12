@@ -40,7 +40,7 @@ use crate::state::{
     TourneyMatch, TourneyPhase, TourneyPlayer, TourneyStatus, TourneyTeam, TourneyViewer,
 };
 use crate::state::{BanScope, EntrantBoardRating, EntrantRatings, OwnBan, RatingCheck};
-use crate::state::{CaptainMode, Replacement};
+use crate::state::{CaptainMode, DraftOrder, Replacement};
 use crate::state::{CopySource, ImportedGroup, ImportedPlacing, ImportedRow, PickMode};
 use crate::state::{
     Draft, DraftPick, FfaConfig, FfaMode, MatchVeto, TeamPoints, VetoChoice, VetoConfig,
@@ -449,6 +449,7 @@ pub fn parse_tourney(document: &Value) -> Option<Tourney> {
         divisions: int(document, "divisions").unwrap_or(0),
         player_reporting: flag_or_true(document, "playerReporting"),
         signup_mode: SignupMode::from_wire(&text(document, "signupMode")),
+        require_discord: flag(document, "requireDiscord"),
         max_teams: int(document, "maxTeams").unwrap_or(0).max(0),
         min_teams: int(document, "minTeams").unwrap_or(0).max(0),
         seeding: Seeding::from_wire(&text(document, "seeding")),
@@ -503,11 +504,12 @@ pub fn parse_tourney(document: &Value) -> Option<Tourney> {
                             at_index: int(pick, "atIndex").unwrap_or(0),
                         })
                     }),
+                auction: held
+                    .get("auction")
+                    .is_some_and(|auction| !auction.is_null()),
             }),
         pending_captains: string_list(document, "pendingCaptains"),
-        draft_snakes: text(document, "draftOrder")
-            .trim()
-            .eq_ignore_ascii_case("snake"),
+        draft_order: DraftOrder::from_wire(&text(document, "draftOrder")),
         ffa: document
             .get("ffaCfg")
             .filter(|cfg| cfg.is_object())
@@ -1077,6 +1079,10 @@ fn parse_team(value: &Value) -> Option<TourneyTeam> {
         captain_renamed: flag(value, "captainRenamed"),
         join_requests: parse_requests(value, "joinRequests"),
         invites: parse_requests(value, "invites"),
+        withdrawn_after: value
+            .get("withdrawn")
+            .filter(|held| held.is_object())
+            .map(|held| int(held, "round").unwrap_or(0)),
     })
 }
 
@@ -1513,6 +1519,7 @@ pub fn parse_chat_posts(document: &Value) -> Vec<ChatPost> {
                         })
                     }),
                 everyone: flag(post, "everyone"),
+                from_discord: post.get("dc").is_some_and(Value::is_object),
             })
         })
         .collect()
@@ -1622,11 +1629,7 @@ pub fn create_body(draft: &TourneyDraft) -> Value {
     // formation, and sending it from a form that never showed the choice would
     // write a guess into an event that has no draft to order.
     if draft.effective_formation() == Formation::Draft {
-        body["draftOrder"] = json!(if draft.draft_snakes {
-            "snake"
-        } else {
-            "linear"
-        });
+        body["draftOrder"] = json!(draft.draft_order.as_wire());
     }
     // A proposal to the TD team rather than an event to host (#569). Absent
     // rather than 0 otherwise, as before the service knew the key.
@@ -2068,11 +2071,7 @@ pub fn edit_format_body(format: &FormatDraft, structural: bool) -> Value {
             Formation::Draft => "draft",
             _ => "open",
         });
-        body["draftOrder"] = json!(if format.draft_snakes {
-            "snake"
-        } else {
-            "linear"
-        });
+        body["draftOrder"] = json!(format.draft_order.as_wire());
     }
     // The stage's extras ride in `plan`, where every key left out keeps its
     // stored value, so the lengths the client does not edit here stay put.
@@ -4327,7 +4326,7 @@ See the [rules](https://x.invalid/r)."
             team_size: 1,
             formation: Formation::Solo,
             bracket_kind: BracketKind::Swiss,
-            draft_snakes: false,
+            draft_order: DraftOrder::Linear,
         };
         let body = edit_format_body(&swiss, false);
         assert_eq!(
@@ -4994,7 +4993,7 @@ See the [rules](https://x.invalid/r)."
             team_size: 2,
             formation: Formation::Draft,
             bracket_kind: BracketKind::Swiss,
-            draft_snakes: true,
+            draft_order: DraftOrder::Snake,
             ..FormatDraft::default()
         };
 

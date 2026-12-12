@@ -1,0 +1,2 @@
+- Mod vault: "UI mods" and "Simulation mods" are now quick filters next to the presets instead of hiding under More filters.
+- When a map or mod upload fails, the upload window offers the full error details, ready to copy for FAF's admins.

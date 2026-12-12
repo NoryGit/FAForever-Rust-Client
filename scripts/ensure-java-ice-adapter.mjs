@@ -2,20 +2,14 @@ import { join } from "node:path";
 
 import { downloadVerified } from "./download-verified.mjs";
 
-// Keep this aligned with the official Java client. Platform builds include
-// their native WebRTC and optional JavaFX dependencies, unlike the nojfx JAR.
-const pinnedVersion = "3.3.14";
-const platformAssets = {
-  win32: {
-    name: `faf-ice-adapter-${pinnedVersion}-win.jar`,
-    sha256: "8646f3ae75cf99febc79df7f198de11e73f8408f75ab4f8fe028cb52f7198be4",
-  },
-  linux: {
-    name: `faf-ice-adapter-${pinnedVersion}-linux.jar`,
-    sha256: "d756c3c869424d4ddbecf48339cfaf8375020e4101b346d8851e04ff5107d656",
-  },
-};
-const release = platformAssets[process.platform];
+// Keep this aligned with the official Java client. Since 3.4.2 the adapter's
+// debug and info windows are Swing, which is part of the JDK, so one jar runs
+// everywhere: the release still publishes it as `-win`, `-linux` and `-nojfx`
+// for clients that know only those names, but the plain
+// `faf-ice-adapter-<version>.jar` is the one to take from now on. Releases
+// before 3.4.2 have no plain jar, so an override to one of them will 404.
+const pinnedVersion = "3.4.2";
+const pinnedSha256 = "b54b8b6fe798830ef39eb6c385eab6f430cfda0321a75412c4bf1eadfc88b19c";
 
 if (process.env.FAF_ICE_ADAPTER_JAR || process.env.FAF_SKIP_ICE_ADAPTER_DOWNLOAD === "1") {
   process.exit(0);
@@ -23,17 +17,11 @@ if (process.env.FAF_ICE_ADAPTER_JAR || process.env.FAF_SKIP_ICE_ADAPTER_DOWNLOAD
 if (process.env.FAF_FAKE_AUTH && !process.env.FAF_REAL_LOBBY) {
   process.exit(0);
 }
-if (!release) {
-  console.warn(`[java-ice] No bundled adapter artifact is configured for ${process.platform}; use FAF_ICE_ADAPTER_JAR.`);
-  process.exit(0);
-}
 
 const version = process.env.FAF_ICE_ADAPTER_VERSION || pinnedVersion;
-const asset = version === pinnedVersion
-  ? release.name
-  : `faf-ice-adapter-${version}-${process.platform === "win32" ? "win" : "linux"}.jar`;
+const asset = `faf-ice-adapter-${version}.jar`;
 const expectedSha256 = process.env.FAF_ICE_ADAPTER_SHA256
-  || (version === pinnedVersion ? release.sha256 : "");
+  || (version === pinnedVersion ? pinnedSha256 : "");
 if (!expectedSha256) {
   throw new Error(
     "FAF_ICE_ADAPTER_SHA256 is required when FAF_ICE_ADAPTER_VERSION overrides the pinned release",

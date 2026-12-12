@@ -298,6 +298,23 @@ fn a_rating_below_zero_is_kept_rather_than_flattened() {
     assert_eq!(ratings[0].rating, -137);
 }
 
+/// #816: the pair is what the game makes its rating from, so it is kept as
+/// sent. Rounded, 1522.6 and 75.4 became 1523 and 75, and the game showed
+/// floor(1523 - 225) = 1298 beside the client's 1296.
+#[test]
+fn the_true_skill_pair_is_kept_as_the_server_sent_it() {
+    let ratings = player_lobby_ratings(&json!({
+        "ratings": {
+            "ladder_1v1": { "rating": [1522.6, 75.4], "number_of_games": 412 },
+        }
+    }))
+    .expect("a ratings table");
+
+    assert_eq!(ratings[0].mean, 1522.6);
+    assert_eq!(ratings[0].deviation, 75.4);
+    assert_eq!(ratings[0].rating, 1296);
+}
+
 #[test]
 fn parses_the_rating_windows_a_queue_publishes() {
     let message = json!({

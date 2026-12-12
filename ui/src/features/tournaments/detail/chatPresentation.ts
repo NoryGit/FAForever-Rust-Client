@@ -65,6 +65,17 @@ export function applyMention(
 }
 
 /**
+ * The name a post is shown under.
+ *
+ * A message written in the Discord channel the room is linked with (#820)
+ * carries a Discord name, which can be anybody's, and no FAF account: marked
+ * as the website marks it, so it never reads as the FAF player of that name.
+ */
+export function postSender(post: ChatPost): string {
+  return post.fromDiscord ? `${post.author} [Discord]` : post.author;
+}
+
+/**
  * A post as a line of the Chat tab's log, which draws the room (`MessageList`).
  *
  * The service's announcements (dice rolls, organiser pings) are the log's info
@@ -74,7 +85,7 @@ export function applyMention(
 export function postMessage(post: ChatPost): ChatMessage {
   return {
     id: post.id,
-    sender: post.system ? "" : post.author,
+    sender: post.system ? "" : postSender(post),
     content: post.body,
     timestamp: post.at === null ? "" : new Date(post.at * 1000).toISOString(),
     kind: post.system ? "info" : "message",

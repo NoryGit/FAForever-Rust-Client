@@ -102,11 +102,28 @@ pub enum UploadStatus {
     Finishing,
     Succeeded,
     Failed {
+        /// One sentence for the dialog.
         reason: String,
+        /// Everything known about the failure, for a FAF administrator rather
+        /// than for the author: which request failed, its status, where it
+        /// went and the server's whole answer. The dialog shows it folded,
+        /// with a button to copy it (#813). Empty where there is nothing
+        /// beyond the reason, such as a folder name refused before anything
+        /// was sent.
+        #[serde(default)]
+        details: String,
     },
 }
 
 impl UploadStatus {
+    /// A failure with nothing to say beyond its reason.
+    pub fn failed(reason: impl Into<String>) -> Self {
+        Self::Failed {
+            reason: reason.into(),
+            details: String::new(),
+        }
+    }
+
     /// Whether a publish is under way. Used to keep a second one from
     /// starting: both reference clients hold a global upload lock.
     pub fn is_busy(&self) -> bool {
@@ -400,7 +417,7 @@ mod tests {
         .is_busy());
         assert!(UploadStatus::Finishing.is_busy());
         assert!(!UploadStatus::Succeeded.is_busy());
-        assert!(!UploadStatus::Failed { reason: "x".into() }.is_busy());
+        assert!(!UploadStatus::failed("x").is_busy());
     }
 
     /// A publish can be called off until its last byte is sent, and not after:
@@ -426,7 +443,7 @@ mod tests {
             UploadStatus::Idle,
             UploadStatus::Finishing,
             UploadStatus::Succeeded,
-            UploadStatus::Failed { reason: "x".into() },
+            UploadStatus::failed("x"),
         ] {
             assert!(!settled.is_cancellable(), "{settled:?}");
         }
@@ -436,9 +453,7 @@ mod tests {
     fn opening_resets_any_previous_outcome() {
         let mut state = UploadsState {
             request: None,
-            status: UploadStatus::Failed {
-                reason: "last time".into(),
-            },
+            status: UploadStatus::failed("last time"),
             preview: String::new(),
         };
         reduce(&mut state, &UploadsEvent::Opened { request: request() });

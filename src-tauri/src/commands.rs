@@ -578,6 +578,25 @@ pub(crate) fn map_generator_automatic_instances(map_size: Option<u32>) -> u32 {
     faf_app::infra::map_generator::automatic_instances(map_size)
 }
 
+/// The release of FAF's debugger on disk: `None` when it has not been
+/// downloaded, an empty string when its version is unknown. Asked by Settings
+/// beside its switch, which is the only place it is shown.
+#[tauri::command]
+pub(crate) async fn faf_debugger_version() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(faf_app::infra::fa_debugger::installed_version)
+        .await
+        .ok()
+        .flatten()
+}
+
+/// Download the newest FAF debugger from FAForever's releases, and return its
+/// version. A request rather than a command: it is Settings' switch and its
+/// update button asking, and nothing else in the client waits on it.
+#[tauri::command]
+pub(crate) async fn update_faf_debugger() -> Result<String, String> {
+    faf_app::infra::fa_debugger::update().await
+}
+
 /// The short date pattern of the user's regional format, as Windows spells it
 /// (`dd.MM.yyyy`, `M/d/yyyy`, `yyyy-MM-dd`), or `None` where there is none.
 ///

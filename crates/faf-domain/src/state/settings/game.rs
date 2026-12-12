@@ -252,6 +252,16 @@ pub struct GamePreferences {
     /// `ForceAffinity = "true"`. On by default, as in both reference clients.
     #[serde(default = "default_true")]
     pub force_affinity: bool,
+    /// Start Forged Alliance through FAF's debugger, FADeepProbe, which adds
+    /// what it learns about a crash to the game's log (the Java client's
+    /// "Use FAF Debugger when starting Forged Alliance").
+    ///
+    /// The debugger is downloaded from FAForever's own GitHub releases when
+    /// this is switched on, into the client's data folder. A launch with this
+    /// on and no debugger on disk starts the game directly, as the Java client
+    /// does. Off by default: it is a diagnostic aid. Windows only.
+    #[serde(default)]
+    pub faf_debugger: bool,
 }
 
 /// The most generated maps a keep list may hold. Far past what anybody sets,
@@ -294,6 +304,7 @@ impl Default for GamePreferences {
             companions: Vec::new(),
             auto_update_map_and_mods: false,
             force_affinity: true,
+            faf_debugger: false,
         }
     }
 }
@@ -357,6 +368,7 @@ preference_patch! {
         companions: Vec<CompanionProgram>,
         auto_update_map_and_mods: bool,
         force_affinity: bool,
+        faf_debugger: bool,
     }
 }
 

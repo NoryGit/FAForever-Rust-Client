@@ -5,6 +5,9 @@
 // alternative to asking here is asking in the chat of an event that has already
 // started. Skipping enters the tournament exactly as pressing Enter used to.
 //
+// Unless the event requires it (#820): the service then refuses a signup from
+// an account without one, so the field must be filled and there is no skip.
+//
 // The handle belongs to the account, not to this event: the service stores one
 // per FAF id and shows it to the organisers and teammates of every tournament
 // that account plays in. So the field is prefilled with whatever is already
@@ -26,6 +29,8 @@ interface SignUpDialogProps {
    * rating comes from FAF and the field is not shown.
    */
   needsRating: boolean;
+  /** Whether the event refuses a signup without a handle on the account. */
+  discordRequired: boolean;
   busy: boolean;
   /** Enter, having saved the handle when it changed. */
   onConfirm: (discord: string | null, rating: number | null) => void;
@@ -36,7 +41,10 @@ interface SignUpDialogProps {
 const RATING_MIN = 0;
 const RATING_MAX = 4000;
 
-export function SignUpDialog({ name, discord, needsRating, busy, onConfirm, onClose }: SignUpDialogProps) {
+/** The shortest handle the service counts as given. */
+const DISCORD_MIN = 2;
+
+export function SignUpDialog({ name, discord, needsRating, discordRequired, busy, onConfirm, onClose }: SignUpDialogProps) {
   const { t } = useTranslation();
   const [handle, setHandle] = useState(discord);
   const [rating, setRating] = useState("");
@@ -45,6 +53,8 @@ export function SignUpDialog({ name, discord, needsRating, busy, onConfirm, onCl
     !needsRating ||
     (rating.trim() !== "" && Number.isInteger(typed) && typed >= RATING_MIN && typed <= RATING_MAX);
   const ratingValue = needsRating && ratingOk ? typed : null;
+  const discordOk = !discordRequired || handle.trim().length >= DISCORD_MIN;
+  const ready = ratingOk && discordOk;
 
   // Only write when it changed. Sending the same value back would be a write
   // nobody asked for, and sending an untouched empty field would clear a handle
@@ -57,7 +67,7 @@ export function SignUpDialog({ name, discord, needsRating, busy, onConfirm, onCl
         className="tournament-signup-dialog"
         onSubmit={(submitted) => {
           submitted.preventDefault();
-          if (ratingOk) onConfirm(changed ? handle.trim() : null, ratingValue);
+          if (ready) onConfirm(changed ? handle.trim() : null, ratingValue);
         }}
       >
         <h4>{t("tournaments.signup.title")}</h4>
@@ -70,13 +80,17 @@ export function SignUpDialog({ name, discord, needsRating, busy, onConfirm, onCl
             onChange={(changedField) => setHandle(changedField.target.value)}
             placeholder={t("tournaments.signup.discordPlaceholder")}
             maxLength={40}
+            required={discordRequired}
+            minLength={discordRequired ? DISCORD_MIN : undefined}
             autoFocus
           />
         </label>
         {/* The distinction the website spells out too, because it is the one
             people get wrong: the handle, not the display name. A display name
             cannot be searched for in Discord. */}
-        <p className="muted tournament-form-hint">{t("tournaments.signup.discordHint")}</p>
+        <p className="muted tournament-form-hint">
+          {t(discordRequired ? "tournaments.signup.discordRequired" : "tournaments.signup.discordHint")}
+        </p>
 
         {needsRating && (
           <label className="tournament-field">
@@ -94,14 +108,16 @@ export function SignUpDialog({ name, discord, needsRating, busy, onConfirm, onCl
         )}
 
         <div className="tournament-match-actions">
-          <Button type="submit" variant="primary" disabled={busy || !ratingOk}>
+          <Button type="submit" variant="primary" disabled={busy || !ready}>
             {t(changed ? "tournaments.signup.saveAndEnter" : "tournaments.signup.enter")}
           </Button>
           {/* Skip is not cancel: it enters the tournament without answering.
               Cancel is the modal's own close, which enters nothing. */}
-          <Button disabled={busy || !ratingOk} onClick={() => onConfirm(null, ratingValue)}>
-            {t("tournaments.signup.skip")}
-          </Button>
+          {!discordRequired && (
+            <Button disabled={busy || !ratingOk} onClick={() => onConfirm(null, ratingValue)}>
+              {t("tournaments.signup.skip")}
+            </Button>
+          )}
           <Button disabled={busy} onClick={onClose}>
             {t("common.cancel")}
           </Button>

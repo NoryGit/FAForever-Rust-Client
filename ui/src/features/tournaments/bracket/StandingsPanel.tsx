@@ -237,10 +237,18 @@ interface StandingsTableProps {
   withStatus?: boolean;
 }
 
-function StandingsTable({ event, profiles, kind, rows, label, withStatus = false }: StandingsTableProps) {
+function StandingsTable({ event, profiles, kind, rows, label, withStatus: withCutStatus = false }: StandingsTableProps) {
   const { t } = useTranslation();
   const cuts = event.swissCuts;
+  // A team an organiser withdrew from the Swiss (#820) keeps its row and
+  // record, and says why it plays no more rounds.
+  const withdrawnAfter = (teamId: string) => event.teams.find((team) => team.id === teamId)?.withdrawnAfter ?? null;
+  const withStatus = withCutStatus || (kind === "swiss" && rows.some((row) => withdrawnAfter(row.teamId) !== null));
   const statusOf = (row: Standing) => {
+    const withdrawn = withdrawnAfter(row.teamId);
+    if (withdrawn !== null) {
+      return <span className="tournament-badge">{t("tournaments.standings.withdrawn", { round: withdrawn })}</span>;
+    }
     if (cuts.wins > 0 && row.wins >= cuts.wins) {
       return <span className="tournament-badge is-ok">{t("tournaments.standings.qualified")}</span>;
     }

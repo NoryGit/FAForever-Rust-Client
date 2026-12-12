@@ -19,11 +19,13 @@
 
 import { useState } from "react";
 import { Button } from "../../../design-system/Button";
-import type { CaptainMode, PlayerSummary, Tourney, TourneyPlayer, TourneyTeam } from "../../../ipc/bindings";
+import type { CaptainMode, DraftOrder, PlayerSummary, Tourney, TourneyPlayer, TourneyTeam } from "../../../ipc/bindings";
+import type { MessageKey } from "../../../i18n";
 import type { OrganiserActions, TeamActions } from "../tourneyActions";
 import { useTranslation } from "../../../i18n/useTranslation";
 import { useAppStore } from "../../../store/store";
 import { ipc } from "../../../ipc/client";
+import { openHttpsUrl } from "../../../shared/externalLinks";
 import { PlayerChip } from "../PlayerChip";
 import { PlayerTable } from "../PlayerTable";
 import { TeamCard, TeamRoster, TeamSection } from "../detail/TeamsPanel";
@@ -35,6 +37,13 @@ import {
   profileOf,
   undrafted,
 } from "../../../shared/rules/tourneyRules";
+
+/** How the rules line names each pick order. */
+const DRAFT_ORDER_RULES: Record<DraftOrder, MessageKey> = {
+  linear: "tournaments.draft.orderLinear",
+  snake: "tournaments.draft.orderSnake",
+  snakeLast: "tournaments.draft.orderSnakeLast",
+};
 
 /**
  * Whether the Teams section of this event is the draft: an organiser choosing
@@ -216,6 +225,7 @@ function CaptainSetup(props: DraftPanelProps) {
 function LiveDraft(props: DraftPanelProps) {
   const { event, busy } = props;
   const { t } = useTranslation();
+  const assetBase = useAppStore((store) => store.state.tourney.assetBase);
   const draft = event.draft;
   if (draft === null) return null;
 
@@ -309,7 +319,25 @@ function LiveDraft(props: DraftPanelProps) {
       <aside className="tournament-columns-aside">
         <section className={turn !== null && mine ? "tournament-panel tournament-draft-state is-yours" : "tournament-panel tournament-draft-state"}>
           <h4>{t("tournaments.draft.heading")}</h4>
-          {turn === null ? (
+          {draft.auction ? (
+            // A bounty auction (#820) has no pick order to walk: the captains
+            // bid on the website, and the teams here fill as players are sold.
+            // It used to read as a draft already finished.
+            <>
+              <p className="muted tournament-team-aside-note">{t("tournaments.draft.auction")}</p>
+              {assetBase !== "" && (
+                <div className="tournament-draft-actions">
+                  <Button
+                    onClick={() =>
+                      void openHttpsUrl(`${assetBase.replace(/\/+$/, "")}/t/${encodeURIComponent(event.id)}`)
+                    }
+                  >
+                    {t("tournaments.manage.open")}
+                  </Button>
+                </div>
+              )}
+            </>
+          ) : turn === null ? (
             <p className="muted tournament-team-aside-note">{t("tournaments.draft.finished")}</p>
           ) : (
             <>
@@ -364,7 +392,7 @@ function DraftRules({ event }: { event: Tourney }) {
       <h4>{t("tournaments.teams.howPlaces")}</h4>
       <ul className="tournament-team-rules">
         <li>{t("tournaments.draft.captainsAreTeams")}</li>
-        <li>{t(event.draftSnakes ? "tournaments.draft.orderSnake" : "tournaments.draft.orderLinear")}</li>
+        <li>{t(DRAFT_ORDER_RULES[event.draftOrder])}</li>
         <li>{t("tournaments.draft.teamOf", { size: event.teamSize })}</li>
       </ul>
     </section>

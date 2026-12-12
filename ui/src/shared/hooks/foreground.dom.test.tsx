@@ -11,6 +11,7 @@ afterEach(() => { cleanup(); useAppStore.setState(pristine, true); vi.useRealTim
 it("suspends optional work while hidden and during games, refreshing once on return", () => {
   vi.useFakeTimers();
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  vi.spyOn(document, "hasFocus").mockReturnValue(false);
   const first = vi.fn();
   const second = vi.fn();
   function Probe({ tick }: { tick: () => void }) { useForegroundInterval(tick, 1000); return null; }
@@ -35,6 +36,7 @@ it("suspends optional work while hidden and during games, refreshing once on ret
 it("keeps work that asked for it running through games and replays, but not while hidden", () => {
   vi.useFakeTimers();
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  vi.spyOn(document, "hasFocus").mockReturnValue(false);
   const tick = vi.fn();
   function Probe() { useForegroundInterval(tick, 1000, true, true); return null; }
   render(<Probe />);
@@ -52,6 +54,7 @@ it("keeps work that asked for it running through games and replays, but not whil
 it("does not repeat a poll when the window is hidden and shown again within one interval", () => {
   vi.useFakeTimers();
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  vi.spyOn(document, "hasFocus").mockReturnValue(false);
   const poll = vi.fn();
   function Probe() { useForegroundInterval(poll, 60_000); return null; }
   render(<Probe />);
@@ -62,6 +65,24 @@ it("does not repeat a poll when the window is hidden and shown again within one 
   expect(poll).toHaveBeenCalledTimes(1);
   act(() => { vi.advanceTimersByTime(60_000); });
   expect(poll).toHaveBeenCalledTimes(2);
+});
+
+it("keeps running in a focused window that still says it is hidden, as WebView2 can after sleep (#822)", () => {
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  const focused = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  const tick = vi.fn();
+  function Probe() { useForegroundInterval(tick, 1000); return null; }
+  render(<Probe />);
+  act(() => { vi.advanceTimersByTime(3000); });
+  expect(tick).toHaveBeenCalledTimes(0);
+  act(() => { focused.mockReturnValue(true); window.dispatchEvent(new Event("focus")); });
+  expect(tick).toHaveBeenCalledTimes(1);
+  act(() => { vi.advanceTimersByTime(2000); });
+  expect(tick).toHaveBeenCalledTimes(3);
+  act(() => { focused.mockReturnValue(false); window.dispatchEvent(new Event("blur")); vi.advanceTimersByTime(5000); });
+  expect(tick).toHaveBeenCalledTimes(3);
+  expect(visibility).toHaveBeenCalled();
 });
 
 it("coalesces frame updates and cancels queued hover work on clear", () => {

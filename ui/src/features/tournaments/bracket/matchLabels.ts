@@ -47,6 +47,12 @@ export function matchLabel(event: Tourney, entry: TourneyMatch, t: Translate): s
   }
   const division = entry.division > 0 ? `D${entry.division} ` : "";
   switch (entry.bracket) {
+    case "decider":
+      return `${t("tournaments.bracket.decider")} ${entry.index + 1}`;
+    case "qualifierWinners":
+      return `${division}Q ${number}`;
+    case "qualifierLosers":
+      return `${division}Q LB ${number}`;
     case "losers":
       return `${division}LB ${number}`;
     case "winners":
@@ -112,6 +118,11 @@ export function roundKeyLabel(
   if (bracket === "grandFinal") return t("tournaments.pools.roundGrandFinal");
   if (bracket === "thirdPlace") return t("tournaments.bracket.thirdPlace");
   if (bracket === "swiss") return t("tournaments.pools.roundSwiss", { round });
+  // Neither is the end of the event, so neither gets the final's names.
+  if (bracket === "decider") return t("tournaments.bracket.decider");
+  if (bracket === "qualifierWinners" || bracket === "qualifierLosers") {
+    return `${t(BRACKET_LABELS[bracket])} ${t("tournaments.bracket.round", { round })}`;
+  }
   if (bracket === "losers") {
     return round === lastRound
       ? t("tournaments.pools.roundLosersFinal")
@@ -130,6 +141,9 @@ const WIRE_BRACKETS: Record<string, BracketSide> = {
   "3p": "thirdPlace",
   sw: "swiss",
   ffa: "freeForAll",
+  dc: "decider",
+  qw: "qualifierWinners",
+  ql: "qualifierLosers",
 };
 
 /**

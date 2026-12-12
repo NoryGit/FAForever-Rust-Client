@@ -91,6 +91,10 @@ pub struct ChatPost {
     /// Posted with `@everyone` by an organiser, which pinged every player who
     /// can read the room. The room marks it.
     pub everyone: bool,
+    /// Written in the Discord channel the room is linked with (`dc`): the
+    /// author is a Discord name, with no FAF account behind it.
+    #[serde(default)]
+    pub from_discord: bool,
 }
 
 /// The quoted post above a reply.

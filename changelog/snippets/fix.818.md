@@ -1,0 +1,4 @@
+- The rating breakdown of a matchmaker queue no longer disappears behind the search bar.
+- The "Connected to the web client" notice no longer appears every time the client starts.
+- Tournament banners are shown whole instead of cropped, without the grey bar at the bottom.
+- Your rating in a matchmaker game now matches the rating the client shows, instead of being a few points off.
