@@ -119,6 +119,12 @@ pub fn is_locale(code: &str) -> Option<&'static str> {
     locale_index(code).map(|ix| CATALOGS[ix].0)
 }
 
+/// The catalogue languages in their order, for tables kept in the same order.
+#[cfg(test)]
+pub fn catalogue_languages() -> Vec<&'static str> {
+    CATALOGS.iter().map(|(language, _)| *language).collect()
+}
+
 /// The shipped catalogue that best matches an ordered list of BCP 47 or POSIX
 /// locale tags, or `None`. Mirrors `matchLocale` in `ui/src/i18n/locales.ts`.
 pub fn match_locale<S: AsRef<str>>(tags: &[S]) -> Option<&'static str> {

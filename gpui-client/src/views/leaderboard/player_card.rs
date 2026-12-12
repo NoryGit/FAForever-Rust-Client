@@ -668,8 +668,7 @@ impl PlayerCard {
         let meta = profile.map(|profile| {
             let mut items: Vec<AnyElement> = Vec::new();
             if !country.is_empty() {
-                // The flag and the code: the web writes the country's name
-                // here, which the client has no table of yet.
+                // The flag and the country's name, as the web's `countryLabel`.
                 items.push(
                     div()
                         .flex()
@@ -681,7 +680,7 @@ impl PlayerCard {
                                 .flex_none()
                                 .object_fit(ObjectFit::Contain)
                         }))
-                        .child(country.trim().to_uppercase())
+                        .child(crate::countries::country_label(&country))
                         .into_any_element(),
                 );
             }

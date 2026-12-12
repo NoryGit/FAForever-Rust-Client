@@ -58,6 +58,32 @@ pub fn flag(country: &str) -> Option<Arc<Image>> {
     Some(guard.entry(key).or_insert(image).clone())
 }
 
+/// A flag that says which country it is, as the web's
+/// `<img alt={countryLabel} title={countryLabel}>`: the name to a screen
+/// reader, and on hover when `hover` is set (the web leaves the title off
+/// where the name is written beside it). Size it on the returned box.
+pub fn labelled(
+    id: impl Into<gpui_kit::ElementId>,
+    country: &str,
+    image: Arc<Image>,
+    hover: bool,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    use gpui_kit::prelude::*;
+    use gpui_kit::{div, img, ObjectFit, Role, SharedString};
+    let label = SharedString::from(crate::countries::country_label(country));
+    div()
+        .id(id)
+        .flex_none()
+        .role(Role::Image)
+        .aria_label(label.clone())
+        .when(hover, |flag| {
+            flag.tooltip(move |window, cx| {
+                gpui_kit::component::tooltip::Tooltip::new(label.clone()).build(window, cx)
+            })
+        })
+        .child(img(image).size_full().object_fit(ObjectFit::Contain))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{flag, FLAGS};

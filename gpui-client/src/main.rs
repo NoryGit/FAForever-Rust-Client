@@ -12,6 +12,7 @@ mod avatar;
 mod checkbox;
 mod controls;
 mod core;
+mod countries;
 mod datetime;
 mod diagnostics;
 mod errors;

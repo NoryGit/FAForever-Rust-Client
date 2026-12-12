@@ -780,10 +780,13 @@ impl MatchmakerView {
                                     .text_color(colors.muted)
                                     .when_some(crate::flags::flag(&flag_code), |el, flag| {
                                         el.child(
-                                            img(flag)
-                                                .size(px(16.))
-                                                .flex_none()
-                                                .object_fit(ObjectFit::Contain),
+                                            crate::flags::labelled(
+                                                "matchmaker-player-flag",
+                                                &flag_code,
+                                                flag,
+                                                true,
+                                            )
+                                            .size(px(16.)),
                                         )
                                     })
                                     .child(placement_text)

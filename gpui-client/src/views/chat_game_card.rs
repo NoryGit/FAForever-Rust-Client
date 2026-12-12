@@ -477,18 +477,17 @@ pub(super) fn strip_adapter_tags(title: &str) -> String {
 }
 
 /// A 16 px country flag as `.chat-flag` draws it, or an empty box of the same
-/// size so the names beside it stay in one column.
-pub(super) fn flag_box(country: &str) -> AnyElement {
+/// size so the names beside it stay in one column. The flag names its country,
+/// on hover too when `hover` is set.
+pub(super) fn flag_box(id: impl Into<ElementId>, country: &str, hover: bool) -> AnyElement {
     let flag = (!country.trim().is_empty())
         .then(|| crate::flags::flag(country))
         .flatten();
     match flag {
-        Some(flag) => img(ImageSource::from(flag))
-            .flex_none()
+        Some(flag) => crate::flags::labelled(id, country, flag, hover)
             .w(px(16.0))
             .h(px(16.0))
             .rounded(px(1.0))
-            .object_fit(ObjectFit::Contain)
             .into_any_element(),
         None => div().flex_none().w(px(16.0)).h(px(16.0)).into_any_element(),
     }
@@ -562,7 +561,7 @@ pub(super) fn render_player_rating_card(
         .map(|p| p.country.as_str())
         .filter(|c| !c.trim().is_empty())
     {
-        header = header.child(flag_box(country));
+        header = header.child(flag_box("rating-card-flag", country, false));
     }
     header = header.child(
         div()
@@ -1133,7 +1132,16 @@ impl ChatView {
                                 }
                                 row.child(slot)
                             })
-                            .when(show_decorations, |row| row.child(flag_box(&country)))
+                            .when(show_decorations, |row| {
+                                row.child(flag_box(
+                                    SharedString::from(format!(
+                                        "chat-game-flag-{game_id}-{}-{ix}",
+                                        team.id
+                                    )),
+                                    &country,
+                                    true,
+                                ))
+                            })
                             .child(name_el)
                             .when_some(player.rating, |row, rating| {
                                 row.child(

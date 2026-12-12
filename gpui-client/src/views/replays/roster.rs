@@ -789,7 +789,7 @@ fn render_member(
         .children(faction.map(|icon| div().flex_none().child(icon)))
         .children(member.country.and_then(|country| {
             let flag = crate::flags::flag(&country)?;
-            let label = country.to_ascii_uppercase();
+            let label = crate::countries::country_label(&country);
             Some(
                 div()
                     .id(SharedString::from(format!("replay-country-{key}")))

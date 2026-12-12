@@ -1819,31 +1819,36 @@ impl PlayView {
                                     ))
                             })),
                     )
-                    .children(players.into_iter().map(|(player, country, rating)| {
-                        let color = self.name_color(&player, cx);
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .text_size(px(12.))
-                            .child(match crate::flags::flag(&country) {
-                                Some(flag) => img(flag)
+                    .children(players.into_iter().enumerate().map(
+                        |(slot, (player, country, rating))| {
+                            let color = self.name_color(&player, cx);
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.))
+                                .text_size(px(12.))
+                                .child(match crate::flags::flag(&country) {
+                                    Some(flag) => crate::flags::labelled(
+                                        ("game-player-flag", index * 100 + slot),
+                                        &country,
+                                        flag,
+                                        true,
+                                    )
                                     .size(px(16.))
-                                    .flex_none()
-                                    .object_fit(ObjectFit::Contain)
                                     .into_any_element(),
-                                None => div().size(px(16.)).flex_none().into_any_element(),
-                            })
-                            .child(div().min_w_0().truncate().text_color(color).child(player))
-                            .children(rating.filter(|_| !observers).map(|rating| {
-                                div()
-                                    .ml_auto()
-                                    .flex_none()
-                                    .text_size(px(11.))
-                                    .text_color(colors.muted)
-                                    .child(rating.to_string())
-                            }))
-                    }))
+                                    None => div().size(px(16.)).flex_none().into_any_element(),
+                                })
+                                .child(div().min_w_0().truncate().text_color(color).child(player))
+                                .children(rating.filter(|_| !observers).map(|rating| {
+                                    div()
+                                        .ml_auto()
+                                        .flex_none()
+                                        .text_size(px(11.))
+                                        .text_color(colors.muted)
+                                        .child(rating.to_string())
+                                }))
+                        },
+                    ))
                     .into_any_element()
             })
             .collect();

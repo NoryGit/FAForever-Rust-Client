@@ -106,11 +106,14 @@ impl Render for Lineup {
                     .items_center()
                     .gap(px(6.))
                     .child(match crate::flags::flag(&player.country) {
-                        Some(flag) if !player.country.trim().is_empty() => img(flag)
-                            .size(px(16.))
-                            .flex_none()
-                            .object_fit(ObjectFit::Contain)
-                            .into_any_element(),
+                        Some(flag) if !player.country.trim().is_empty() => crate::flags::labelled(
+                            ("lineup-flag", index * 100 + player_index),
+                            &player.country,
+                            flag,
+                            true,
+                        )
+                        .size(px(16.))
+                        .into_any_element(),
                         _ => div().size(px(16.)).flex_none().into_any_element(),
                     })
                     .child(

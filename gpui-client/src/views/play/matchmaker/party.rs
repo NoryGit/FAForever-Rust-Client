@@ -733,7 +733,7 @@ impl InvitePlayerDialog {
                 .collect::<HashSet<_>>()
                 .into_iter()
                 .collect();
-            countries.sort();
+            crate::countries::sort_by_name(&mut countries);
             self.countries = countries;
 
             let mut clans: Vec<String> = self
@@ -809,7 +809,7 @@ impl Render for InvitePlayerDialog {
         let country_label = if self.country == "*" {
             t("common.any")
         } else {
-            self.country.to_ascii_uppercase()
+            crate::countries::country_label(&self.country)
         };
         let clan_label = if self.clan == "*" {
             t("common.any")
@@ -850,7 +850,7 @@ impl Render for InvitePlayerDialog {
                 for code in &countries {
                     let target = weak_country.clone();
                     let chosen = code.clone();
-                    let label = code.to_ascii_uppercase();
+                    let label = crate::countries::country_label(code);
                     menu = menu.item(
                         PopupMenuItem::new(label)
                             .checked(current_country == chosen)
@@ -1106,20 +1106,24 @@ impl Render for InvitePlayerDialog {
                                         let was_invited = this.invited.contains(&player_id);
                                         let menu_core = this.core.clone();
                                         let menu_name = login.clone();
-                                        let meta = match (
-                                            player.country.trim().is_empty(),
-                                            player.clan.trim().is_empty(),
-                                        ) {
-                                            (true, true) => String::new(),
-                                            (false, true) => {
-                                                player.country.trim().to_ascii_uppercase()
-                                            }
-                                            (true, false) => format!("[{}]", player.clan.trim()),
-                                            (false, false) => format!(
-                                                "{} [{}]",
-                                                player.country.trim().to_ascii_uppercase(),
-                                                player.clan.trim()
-                                            ),
+                                        // The flag names its country on hover, as the web's
+                                        // `.matchmaker-invite-flag`; the clan follows it.
+                                        let flag = (!player.country.trim().is_empty())
+                                            .then(|| crate::flags::flag(&player.country))
+                                            .flatten()
+                                            .map(|flag| {
+                                                crate::flags::labelled(
+                                                    "invite-flag",
+                                                    &player.country,
+                                                    flag,
+                                                    true,
+                                                )
+                                                .size(px(16.))
+                                            });
+                                        let meta = if player.clan.trim().is_empty() {
+                                            String::new()
+                                        } else {
+                                            format!("[{}]", player.clan.trim())
                                         };
                                         div()
                                             .id(("invite-row", player_id as usize))
@@ -1165,6 +1169,7 @@ impl Render for InvitePlayerDialog {
                                                                     .w(px(40.)).h(px(20.)).object_fit(ObjectFit::Contain)
                                                             }),
                                                     ))
+                                                    .child(div().size(px(16.)).flex_none().children(flag))
                                                     .child(div().min_w_0().truncate().text_size(px(11.)).text_color(colors.muted).child(meta)),
                                             )
                                             .child(

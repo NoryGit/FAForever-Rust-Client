@@ -142,12 +142,17 @@ impl Render for SocialCard {
                                     )
                                 })
                                 .child(match crate::flags::flag(&country) {
-                                    Some(flag) if !country.trim().is_empty() => img(flag)
+                                    Some(flag) if !country.trim().is_empty() => {
+                                        crate::flags::labelled(
+                                            ("game-friend-flag", index),
+                                            &country,
+                                            flag,
+                                            true,
+                                        )
                                         .size(px(16.))
-                                        .flex_none()
                                         .rounded(px(1.))
-                                        .object_fit(ObjectFit::Contain)
-                                        .into_any_element(),
+                                        .into_any_element()
+                                    }
                                     _ => div()
                                         .size(px(16.))
                                         .flex_none()

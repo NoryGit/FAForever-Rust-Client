@@ -992,11 +992,14 @@ impl ChatView {
                         })
                         .when(!country.trim().is_empty(), |row| {
                             row.children(crate::flags::flag(&country).map(|flag| {
-                                img(ImageSource::from(flag))
-                                    .flex_none()
-                                    .w(px(16.0))
-                                    .h(px(16.0))
-                                    .object_fit(ObjectFit::Contain)
+                                crate::flags::labelled(
+                                    SharedString::from(format!("chat-user-flag-{name}")),
+                                    &country,
+                                    flag,
+                                    true,
+                                )
+                                .w(px(16.0))
+                                .h(px(16.0))
                             }))
                         })
                         .child(

@@ -5,3 +5,4 @@
 - In the native beta, the filters in Replay Insights show their label beside the field and a filter icon, as in the standard client.
 - In the native beta, Leaderboard update times and player card dates are written as in the standard client.
 - In the native beta, failed joins, mod and map operations, Events and Training describe the error in plain words.
+- In the native beta, the player card names the player's country, country flags name their country on hover, and the party invite list shows flags and a Country filter by name.
