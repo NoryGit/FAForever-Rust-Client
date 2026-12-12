@@ -338,3 +338,81 @@ fn tournament_swiss_playoff_labels_distinguish_final_and_third_place() {
         matches::round_label(&event.matches[2])
     );
 }
+
+#[test]
+fn match_labels_follow_the_web_short_codes() {
+    use elimination::match_label;
+    let (winners, losers) = (BracketSide::Winners, BracketSide::Losers);
+    let single = Tourney {
+        bracket_kind: BracketKind::Single,
+        ..Default::default()
+    };
+    assert_eq!(match_label(&single, &entry("a", winners, 2, 0)), "R2 M1");
+    let mut divided = entry("b", winners, 1, 0);
+    divided.division = 2;
+    assert_eq!(match_label(&single, &divided), "D2 R1 M1");
+    assert_eq!(
+        match_label(&single, &entry("c", BracketSide::ThirdPlace, 3, 0)),
+        t("tournaments.bracket.thirdPlace")
+    );
+
+    let double = Tourney {
+        bracket_kind: BracketKind::Double,
+        ..Default::default()
+    };
+    assert_eq!(match_label(&double, &entry("d", winners, 1, 2)), "WB R1 M3");
+    assert_eq!(match_label(&double, &entry("e", losers, 2, 0)), "LB R2 M1");
+    assert_eq!(
+        match_label(&double, &entry("f", BracketSide::GrandFinal, 4, 0)),
+        t("tournaments.bracket.grandFinal")
+    );
+}
+
+#[test]
+fn swiss_playoff_match_labels_name_the_stage() {
+    use elimination::match_label;
+    let winners = BracketSide::Winners;
+    let playoffs = t("tournaments.swiss.playoffs");
+    let mut event = Tourney {
+        bracket_kind: BracketKind::Swiss,
+        stage_two_plan: Some(faf_domain::state::tourney::StageTwoPlan::default()),
+        matches: vec![entry("a", winners, 1, 0), entry("b", winners, 2, 0)],
+        ..Default::default()
+    };
+    assert_eq!(
+        match_label(&event, &event.matches[0]),
+        format!("{playoffs} R1 M1")
+    );
+    assert_eq!(
+        match_label(&event, &event.matches[1]),
+        t("tournaments.playoffs.finalLabel")
+    );
+    assert_eq!(
+        match_label(&event, &entry("g", BracketSide::GrandFinal, 3, 0)),
+        t("tournaments.swiss.final")
+    );
+
+    event.stage_two_plan = Some(faf_domain::state::tourney::StageTwoPlan {
+        double: true,
+        ..Default::default()
+    });
+    assert_eq!(
+        match_label(&event, &event.matches[1]),
+        format!("{playoffs} WB R2 M1")
+    );
+    assert_eq!(
+        match_label(&event, &entry("h", BracketSide::Losers, 1, 1)),
+        format!("{playoffs} LB R1 M2")
+    );
+    assert_eq!(
+        match_label(&event, &entry("i", BracketSide::GrandFinal, 3, 0)),
+        t("tournaments.bracket.grandFinal")
+    );
+
+    // A Swiss event with no playoffs names its last match the final.
+    event.stage_two_plan = None;
+    assert_eq!(
+        match_label(&event, &entry("j", BracketSide::GrandFinal, 5, 0)),
+        t("tournaments.swiss.final")
+    );
+}
