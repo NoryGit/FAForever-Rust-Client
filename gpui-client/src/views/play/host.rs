@@ -171,6 +171,8 @@ struct HostEditor {
     map_ranges: [RangeInputs; 3],
     filters: MapFilters,
     filters_open: bool,
+    /// The All and Favorites map tabs, for arrow key focus.
+    map_tab_focus: [FocusHandle; 2],
     uncatalogued: Option<String>,
     copied_map: Option<String>,
     friends: bool,
@@ -294,6 +296,7 @@ impl HostEditor {
             map_ranges,
             filters: filters.maps,
             filters_open: false,
+            map_tab_focus: [cx.focus_handle(), cx.focus_handle()],
             uncatalogued: initial_map
                 .clone()
                 .or_else(|| (!prefs.map.is_empty()).then(|| prefs.map.clone())),

@@ -47,6 +47,7 @@ use gpui_kit::*;
 
 use crate::core::{Core, Slice, StateChanged};
 use crate::i18n::{t, t_args, t_count};
+use crate::tab_keys::tab_key_target;
 use crate::theme::tokens;
 use crate::views::play::maps::{MapIndex, PreviewCache};
 use model::{LibrarySort, SeriesIndex};
@@ -660,16 +661,8 @@ impl TrainingView {
                         a11y(window, cx)
                     })
                     .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                        if event.keystroke.modifiers.modified() {
+                        let Some(next) = tab_key_target(event, index, SECTIONS.len()) else {
                             return;
-                        }
-                        let next = match event.keystroke.key.as_str() {
-                            "left" => (index + SECTIONS.len() - 1) % SECTIONS.len(),
-                            "right" => (index + 1) % SECTIONS.len(),
-                            "home" => 0,
-                            "end" => SECTIONS.len() - 1,
-                            "enter" | "space" => index,
-                            _ => return,
                         };
                         focus_all[next].focus(window, cx);
                         this.set_section(SECTIONS[next].0, window, cx);

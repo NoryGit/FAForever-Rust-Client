@@ -47,6 +47,7 @@ use gpui_kit::*;
 
 use crate::core::{Core, Slice, StateChanged};
 use crate::i18n::{t, t_args, t_count};
+use crate::tab_keys::tab_key_target;
 use crate::theme::{icon, tokens, Tokens};
 use crate::views::leaderboard::format;
 use crate::views::maps::vault;
@@ -1869,29 +1870,8 @@ impl Render for ReplayInsightsDialog {
                             )
                             .on_key_down(cx.listener(
                                 move |dialog, event: &KeyDownEvent, window, cx| {
-                                    if event.keystroke.modifiers.modified() {
+                                    let Some(next) = tab_key_target(event, index, ids.len()) else {
                                         return;
-                                    }
-                                    let last = ids.len() - 1;
-                                    let next = match event.keystroke.key.as_str() {
-                                        "left" => {
-                                            if index == 0 {
-                                                last
-                                            } else {
-                                                index - 1
-                                            }
-                                        }
-                                        "right" => {
-                                            if index == last {
-                                                0
-                                            } else {
-                                                index + 1
-                                            }
-                                        }
-                                        "home" => 0,
-                                        "end" => last,
-                                        "enter" | "space" => index,
-                                        _ => return,
                                     };
                                     if let Some(handle) = next_focus.get(next) {
                                         handle.focus(window, cx);

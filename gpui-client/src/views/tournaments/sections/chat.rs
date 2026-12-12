@@ -13,6 +13,7 @@ use gpui_kit::component::{IconName, Selectable};
 use super::super::super::chrome::failure_text;
 use super::*;
 use crate::i18n::{t_args, t_count};
+use crate::tab_keys::tab_key_target;
 use crate::theme::tokens;
 
 #[derive(Default)]
@@ -58,6 +59,8 @@ pub(super) struct Room {
     tail: ListState,
     posts: Rc<Vec<ChatPost>>,
     sending: bool,
+    /// One focus handle per room tab, so arrow keys can move between them.
+    room_focus: HashMap<String, FocusHandle>,
 }
 
 impl Room {
@@ -84,6 +87,7 @@ impl Room {
             tail: ListState::new(0, ListAlignment::Bottom, px(360.)),
             posts: Rc::default(),
             sending: false,
+            room_focus: HashMap::new(),
         }
     }
 
@@ -423,6 +427,26 @@ impl Render for Room {
         }
 
         if !self.pinned {
+            self.room_focus
+                .retain(|id, _| room.rooms.iter().any(|tab| tab.id == *id));
+            let room_focus: Rc<Vec<FocusHandle>> = Rc::new(
+                room.rooms
+                    .iter()
+                    .map(|tab| {
+                        self.room_focus
+                            .entry(tab.id.clone())
+                            .or_insert_with(|| cx.focus_handle())
+                            .clone()
+                    })
+                    .collect(),
+            );
+            let room_ids: Rc<Vec<String>> =
+                Rc::new(room.rooms.iter().map(|tab| tab.id.clone()).collect());
+            // One Tab stop for the strip: the open room, else the first.
+            let tab_stop = room_ids
+                .iter()
+                .position(|id| self.room.as_ref() == Some(id))
+                .unwrap_or(0);
             if !self.initially_opened
                 && room.active.is_none()
                 && room.rooms.iter().any(|r| r.id == "global")
@@ -448,7 +472,7 @@ impl Render for Room {
                     .id("room-tabs")
                     .role(Role::TabList)
                     .aria_label(t("tournaments.chat.roomsAria"))
-                    .children(room.rooms.iter().map(|tab| {
+                    .children(room.rooms.iter().enumerate().map(|(index, tab)| {
                         let label = match tab.badge() {
                             RoomBadge::Mentioned => format!("{} · @", tab.name),
                             RoomBadge::Unread => format!("{} · {}", tab.name, tab.unread),
@@ -478,6 +502,27 @@ impl Render for Room {
                                 cx,
                             )
                         }))
+                        .track_focus(&room_focus[index])
+                        .tab_index(if index == tab_stop { 0 } else { -1 })
+                        .on_key_down({
+                            let room_focus = room_focus.clone();
+                            let room_ids = room_ids.clone();
+                            cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                                let Some(next) = tab_key_target(event, index, room_ids.len())
+                                else {
+                                    return;
+                                };
+                                room_focus[next].focus(window, cx);
+                                this.read(
+                                    TourneyRead::OpenRoom {
+                                        tournament_id: this.event.clone(),
+                                        room_id: room_ids[next].clone(),
+                                    },
+                                    cx,
+                                );
+                                cx.stop_propagation();
+                            })
+                        })
                     }))
                     .when(room.completed > 0, |p| {
                         let mut label =

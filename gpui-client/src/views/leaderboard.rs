@@ -31,6 +31,7 @@ use gpui_kit::*;
 
 use crate::core::{Core, Slice, StateChanged};
 use crate::i18n::{t, t_args, t_count, t_plural};
+use crate::tab_keys::tab_key_target;
 use crate::theme::tokens;
 use player_card::parts::{empty, eyebrow, panel, tip};
 use table::{CrossRatings, Field};
@@ -330,16 +331,8 @@ impl LeaderboardView {
                         core.read(cx).dispatch(LeaderboardCommand::SetMode { mode });
                     })
                     .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                        if event.keystroke.modifiers.modified() {
+                        let Some(next) = tab_key_target(event, index, MODES.len()) else {
                             return;
-                        }
-                        let next = match event.keystroke.key.as_str() {
-                            "left" => (index + MODES.len() - 1) % MODES.len(),
-                            "right" => (index + 1) % MODES.len(),
-                            "home" => 0,
-                            "end" => MODES.len() - 1,
-                            "enter" | "space" => index,
-                            _ => return,
                         };
                         next_focus[next].focus(window, cx);
                         this.set_mode(MODES[next].0, cx);

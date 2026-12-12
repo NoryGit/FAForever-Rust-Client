@@ -7,6 +7,7 @@ use gpui_kit::component::popover::Popover;
 use serde_json::{json, Value};
 
 use super::*;
+use crate::tab_keys::tab_key_target;
 
 const MAP_FILTERS: &str = "host.maps";
 const MOD_SEARCH: &str = "host.mods";
@@ -53,6 +54,12 @@ pub(super) struct MapFilters {
     ranked_filter: Ranking,
     map_tab: MapTab,
 }
+
+/// The map list's tabs in strip order, with their label keys.
+const MAP_TABS: [(MapTab, &str); 2] = [
+    (MapTab::All, "lobby.host.mapTab.all"),
+    (MapTab::Favorites, "lobby.host.mapTab.favorites"),
+];
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum MapTab {
@@ -321,33 +328,46 @@ impl HostEditor {
                     .gap(px(4.))
                     .border_b_1()
                     .border_color(colors.border)
-                    .children(
-                        [
-                            (MapTab::All, "lobby.host.mapTab.all", total),
-                            (MapTab::Favorites, "lobby.host.mapTab.favorites", stars),
-                        ]
-                        .into_iter()
-                        .map(|(tab, key, count)| {
+                    .children(MAP_TABS.into_iter().zip([total, stars]).enumerate().map(
+                        |(index, ((tab, key), count))| {
+                            let focus = self.map_tab_focus.clone();
+                            let selected = filters.map_tab == tab;
                             crate::controls::button(key)
                                 .h(px(30.))
                                 .flex_1()
                                 .ghost()
                                 .rounded_none()
                                 .border_b_2()
-                                .border_color(if filters.map_tab == tab {
+                                .border_color(if selected {
                                     colors.accent
                                 } else {
                                     colors.border.opacity(0.)
                                 })
                                 .label(t_args(key, &[("count", &count.to_string())]))
                                 .role(Role::Tab)
-                                .selected(filters.map_tab == tab)
+                                .selected(selected)
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.filters.map_tab = tab;
                                     cx.notify();
                                 }))
-                        }),
-                    ),
+                                .track_focus(&focus[index])
+                                // One Tab stop for the strip; arrows move between the tabs.
+                                .tab_index(if selected { 0 } else { -1 })
+                                .on_key_down(cx.listener(
+                                    move |this, event: &KeyDownEvent, window, cx| {
+                                        let Some(next) =
+                                            tab_key_target(event, index, MAP_TABS.len())
+                                        else {
+                                            return;
+                                        };
+                                        focus[next].focus(window, cx);
+                                        this.filters.map_tab = MAP_TABS[next].0;
+                                        cx.notify();
+                                        cx.stop_propagation();
+                                    },
+                                ))
+                        },
+                    )),
             )
             .child(
                 div()
