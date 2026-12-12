@@ -1147,3 +1147,263 @@ impl MapsView {
         fields
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use faf_domain::state::maps::{CatalogueMap, InstalledMap, VaultMap};
+    use serde_json::json;
+    // `gpui_kit::*` brings GPUI's own `test` attribute; the standard one is meant.
+    use std::prelude::rust_2021::test;
+
+    use super::{
+        between, date_matches, known, query_text, rating_lower_bound, Filters, Installation,
+        Preset, Sort,
+    };
+    use crate::views::play::maps::MapIndex;
+
+    fn vault_map(id: i32, name: &str) -> VaultMap {
+        VaultMap {
+            map_id: id,
+            version_id: id,
+            display_name: name.into(),
+            author: Some("Mapper".into()),
+            author_id: Some(7),
+            folder_name: format!("{}.v0001", name.to_lowercase().replace(' ', "_")),
+            version: "1".into(),
+            description: String::new(),
+            map_type: "skirmish".into(),
+            max_players: 4,
+            width: 512,
+            height: 512,
+            games_played: 0,
+            version_games_played: 0,
+            ranked: true,
+            hidden: false,
+            recommended: false,
+            rating_tenths: 40,
+            reviews: 10,
+            created_at: "2024-05-01T12:00:00Z".into(),
+            download_url: String::new(),
+            thumbnail_url: String::new(),
+            thumbnail_url_large: String::new(),
+        }
+    }
+
+    fn installed_map(folder: &str, name: &str, players: i32) -> InstalledMap {
+        InstalledMap {
+            folder_name: folder.into(),
+            display_name: name.into(),
+            max_players: players,
+            width: 0,
+            height: 0,
+            version: None,
+            description: None,
+            installed_at: None,
+            map_type: None,
+        }
+    }
+
+    fn names(maps: &[CatalogueMap]) -> Vec<&str> {
+        maps.iter().map(|map| map.display_name.as_str()).collect()
+    }
+
+    #[test]
+    fn presets_and_sorts_read_back_what_they_write() {
+        for preset in [
+            Preset::Featured,
+            Preset::Mine,
+            Preset::Ranked,
+            Preset::BuiltIn,
+        ] {
+            assert!(Preset::parse(preset.value()) == preset);
+        }
+        assert!(Preset::parse("something else") == Preset::Featured);
+        assert!(Sort::parse("players") == Some(Sort::Players));
+        assert!(Sort::parse("").is_none());
+        assert!(Filters::vault(Preset::Newest).sort == Sort::Newest);
+        assert!(Filters::vault(Preset::All).sort == Sort::Name);
+        assert!(Filters::vault(Preset::Featured).sort == Sort::Rating);
+        assert!(Installation::Available.matches(false));
+        assert!(!Installation::Installed.matches(false));
+    }
+
+    #[test]
+    fn the_vault_query_follows_the_preset() {
+        let mine = Filters::vault(Preset::Mine).query(Some(7), 2, 30);
+        assert_eq!(mine.author_id, Some(7));
+        assert!(mine.include_hidden);
+        assert!(!mine.recommended);
+        assert!(mine.sort_descending);
+        assert_eq!((mine.page, mine.page_size), (2, 30));
+
+        let featured = Filters::vault(Preset::Featured).query(Some(7), 1, 30);
+        assert_eq!(featured.author_id, None);
+        assert!(featured.recommended);
+
+        let all = Filters::vault(Preset::All).query(None, 1, 30);
+        assert!(!all.sort_descending, "names sort from A");
+    }
+
+    #[test]
+    fn saved_filters_round_trip_online_and_offline() {
+        let mut filters = Filters::vault(Preset::Featured);
+        filters.restore(
+            &json!({
+                "search": "seton", "author": "mapper", "sort": "played",
+                "ranked": "unranked", "installFilter": "available",
+                "createdAfter": "2024-01-01", "showHidden": true,
+                "minimumPlayers": 4, "maximumRating": 4.5, "width": 1024,
+            })
+            .to_string(),
+            true,
+        );
+        assert!(filters.sort == Sort::Played);
+        assert!(filters.install_filter == Installation::Available);
+        let encoded = filters.encode(true);
+        assert_eq!(encoded["search"], "seton");
+        assert_eq!(encoded["ranked"], "unranked");
+        assert_eq!(encoded["maximumRating"], 4.5);
+        assert_eq!(encoded["minimumPlayers"], 4);
+
+        let mut again = Filters::vault(Preset::Featured);
+        again.restore(&encoded.to_string(), true);
+        assert_eq!(again.encode(true), encoded);
+
+        // Offline keeps its own preset beside the draft, and never takes a
+        // vault-only one or a vault sort.
+        let mut offline = Filters::installed();
+        offline.restore(
+            &json!({ "preset": "builtin", "draft": { "search": "x", "sort": "played" } })
+                .to_string(),
+            false,
+        );
+        assert!(offline.preset == Preset::BuiltIn);
+        assert!(offline.sort == Sort::Name);
+        assert_eq!(offline.encode(false)["draft"]["search"], "x");
+        let mut vault_only = Filters::installed();
+        vault_only.restore(&json!({ "preset": "mine", "draft": {} }).to_string(), false);
+        assert!(vault_only.preset == Preset::All);
+        // Unreadable text changes nothing.
+        vault_only.restore("{", false);
+        assert!(vault_only.preset == Preset::All);
+    }
+
+    #[test]
+    fn saved_searches_need_a_known_vault_category_and_version() {
+        let saved = |category: &str, version: u64| {
+            json!({ "category": category, "version": version, "filters": { "search": "a" } })
+                .to_string()
+        };
+        let filters = Filters::from_saved(&saved("newest", 1)).expect("a saved search");
+        assert!(filters.preset == Preset::Newest);
+        assert_eq!(filters.encode(true)["search"], "a");
+        assert!(Filters::from_saved(&saved("newest", 2)).is_none());
+        assert!(Filters::from_saved(&saved("builtin", 1)).is_none());
+        assert!(Filters::from_saved("not json").is_none());
+    }
+
+    #[test]
+    fn small_helpers() {
+        assert_eq!(query_text(" \"Seton's\" (Clutch); "), "setons clutch");
+        assert!(date_matches("2024-05-01T12:00:00Z", "", ""));
+        assert!(date_matches(
+            "2024-05-01T12:00:00Z",
+            "2024-05-01",
+            "2024-05-01"
+        ));
+        assert!(!date_matches("2024-05-01T12:00:00Z", "2024-05-02", ""));
+        assert!(!date_matches("soon", "2024-05-02", ""));
+        assert_eq!(known(8, Some(4)), 8);
+        assert_eq!(known(0, Some(4)), 4);
+        assert_eq!(known(0, None), 0);
+        assert!(between(4, Some(2), Some(4)));
+        assert!(!between(5, None, Some(4)));
+        assert!(between(5, None, None));
+    }
+
+    #[test]
+    fn many_reviews_outrank_a_few_at_the_same_score() {
+        let mut few = vault_map(1, "Few");
+        few.reviews = 2;
+        let mut many = vault_map(2, "Many");
+        many.reviews = 200;
+        let mut none = vault_map(3, "None");
+        none.reviews = 0;
+        assert!(rating_lower_bound(&many) > rating_lower_bound(&few));
+        assert_eq!(rating_lower_bound(&none), -1.);
+        let mut perfect = vault_map(4, "Perfect");
+        perfect.rating_tenths = 50;
+        perfect.reviews = 200;
+        assert!(rating_lower_bound(&perfect) > rating_lower_bound(&many));
+    }
+
+    #[test]
+    fn catalogue_results_filter_and_sort() {
+        let mut hidden = vault_map(1, "Hidden");
+        hidden.hidden = true;
+        let mut small = vault_map(2, "Small");
+        small.max_players = 2;
+        small.games_played = 50;
+        let mut busy = vault_map(3, "Busy");
+        busy.games_played = 500;
+        let mut unranked = vault_map(4, "Unranked");
+        unranked.ranked = false;
+        let catalogue: Vec<CatalogueMap> = [hidden, small, busy, unranked]
+            .into_iter()
+            .map(CatalogueMap::from)
+            .collect();
+        let index = MapIndex::default();
+        let none = HashSet::new();
+
+        let mut filters = Filters::vault(Preset::Played);
+        let mut query = filters.query(None, 1, 30);
+        query.min_players = Some(4);
+        query.ranked = Some(true);
+        let results = filters.catalogue_results(&catalogue, &index, &[], &none, &query);
+        assert_eq!(names(&results), ["Busy"]);
+
+        let query = filters.query(None, 1, 30);
+        let results = filters.catalogue_results(&catalogue, &index, &[], &none, &query);
+        assert_eq!(names(&results), ["Busy", "Small", "Unranked"]);
+
+        filters.preset = Preset::Favorites;
+        let favorites = HashSet::from(["small.v0001".to_string()]);
+        let results = filters.catalogue_results(&catalogue, &index, &[], &favorites, &query);
+        assert_eq!(names(&results), ["Small"]);
+    }
+
+    #[test]
+    fn installed_results_filter_by_preset_and_sort_by_name() {
+        let installed = [
+            installed_map("zeta.v0001", "Zeta", 6),
+            installed_map("alpha.v0001", "alpha", 2),
+            installed_map("scmp_009", "Seton's Clutch", 8),
+        ];
+        let index = MapIndex::default();
+        let none = HashSet::new();
+        let shown = |filters: &Filters| -> Vec<String> {
+            filters
+                .installed_results(&installed, &index, &none)
+                .into_iter()
+                .map(|map| map.display_name)
+                .collect()
+        };
+
+        let all = Filters::installed();
+        assert_eq!(shown(&all), ["alpha", "Seton's Clutch", "Zeta"]);
+
+        let mut built_in = Filters::installed();
+        built_in.preset = Preset::BuiltIn;
+        assert_eq!(shown(&built_in), ["Seton's Clutch"]);
+
+        let mut custom = Filters::installed();
+        custom.preset = Preset::Custom;
+        assert_eq!(shown(&custom), ["alpha", "Zeta"]);
+
+        let mut by_players = Filters::installed();
+        by_players.sort = Sort::Players;
+        assert_eq!(shown(&by_players), ["Seton's Clutch", "Zeta", "alpha"]);
+    }
+}
