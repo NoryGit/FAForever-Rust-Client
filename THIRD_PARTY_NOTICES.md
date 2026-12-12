@@ -32,8 +32,8 @@ Jung and its contributors.
 
 ## FAF Java ICE adapter
 
-The release build downloads and redistributes the platform artifact from
-[FAForever/java-ice-adapter](https://github.com/FAForever/java-ice-adapter).
+The release build downloads and redistributes the single, platform-independent
+jar from [FAForever/java-ice-adapter](https://github.com/FAForever/java-ice-adapter).
 It is distributed under the MIT License by its contributors. The download is
 pinned and verified with the SHA-256 digest published by GitHub Releases.
 
