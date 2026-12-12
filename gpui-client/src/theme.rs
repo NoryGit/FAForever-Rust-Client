@@ -892,6 +892,58 @@ mod tests {
         assert_eq!(tokens.lengths.get("radius-md"), Some(&8.0));
     }
 
+    /// A colour asked for by a name `tokens.css` does not define draws grey
+    /// and only logs a warning, so a typo or a renamed token goes unseen.
+    #[test]
+    fn every_colour_the_views_name_exists_in_each_theme() {
+        let mut names = std::collections::BTreeSet::new();
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        collect_colour_names(&src, &mut names);
+        for faction in 0..=5 {
+            names.insert(super::faction_color_token(faction).to_string());
+        }
+        assert!(names.len() > 10, "the scan found only {names:?}");
+        for theme in ALL_THEMES {
+            let tokens = Tokens::for_theme(theme);
+            let missing: Vec<&String> = names
+                .iter()
+                .filter(|name| !tokens.colors.contains_key(name.as_str()))
+                .collect();
+            assert!(missing.is_empty(), "{theme:?} lacks {missing:?}");
+        }
+    }
+
+    /// Every colour named by a string literal in a `.color` call in the Rust
+    /// files under `dir`.
+    fn collect_colour_names(dir: &std::path::Path, names: &mut std::collections::BTreeSet<String>) {
+        const CALL: &str = ".color(\"";
+        for entry in std::fs::read_dir(dir).expect("source folder") {
+            let path = entry.expect("source entry").path();
+            if path.is_dir() {
+                collect_colour_names(&path, names);
+                continue;
+            }
+            if path.extension().is_none_or(|ext| ext != "rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("source file");
+            for (at, _) in text.match_indices(CALL) {
+                let rest = &text[at + CALL.len()..];
+                let Some(end) = rest.find("\")") else {
+                    continue;
+                };
+                let name = &rest[..end];
+                if !name.is_empty()
+                    && name
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                {
+                    names.insert(name.to_string());
+                }
+            }
+        }
+    }
+
     #[test]
     fn themes_report_their_brightness_and_distinct_palettes() {
         let dark = Tokens::for_theme(DomainTheme::ForgeDark);
