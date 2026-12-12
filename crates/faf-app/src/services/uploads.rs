@@ -118,12 +118,10 @@ async fn start(ctx: &ServiceCtx, out: &EventSink) {
     // adapter validates it instead.
     if request.source_path.is_none() && !is_safe_folder_name(&request.folder_name) {
         out.emit(UploadsEvent::Progressed {
-            status: UploadStatus::Failed {
-                reason: format!(
-                    "“{}” is not a folder name that can be published",
-                    request.folder_name
-                ),
-            },
+            status: UploadStatus::failed(format!(
+                "“{}” is not a folder name that can be published",
+                request.folder_name
+            )),
         });
         return;
     }
@@ -150,9 +148,7 @@ async fn start(ctx: &ServiceCtx, out: &EventSink) {
             status @ (UploadStatus::Succeeded | UploadStatus::Failed { .. } | UploadStatus::Idle),
         ) => status,
         _ => {
-            let failed = UploadStatus::Failed {
-                reason: "the upload stopped without finishing".into(),
-            };
+            let failed = UploadStatus::failed("the upload stopped without finishing");
             out.emit(UploadsEvent::Progressed {
                 status: failed.clone(),
             });
@@ -187,7 +183,7 @@ fn announce_if_hidden(out: &EventSink, kind: UploadKind, name: &str, outcome: &U
             format!("{name} is in the vault."),
             None,
         ),
-        UploadStatus::Failed { reason } => notifications::add_text(
+        UploadStatus::Failed { reason, .. } => notifications::add_text(
             out,
             NotificationKind::Error,
             notifications::Text::new(format!("notifications.msg.{which}NotPublished"))

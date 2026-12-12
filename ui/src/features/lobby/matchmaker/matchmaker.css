@@ -1820,6 +1820,16 @@
   bottom: auto;
 }
 
+/* Opened below, the breakdown runs into the sticky search bar, and at the
+   hover level of 1 the bar, drawn later at the same level, covered it: only
+   the axis showed under "Stop searching" (issue 810). One level up puts it in
+   front. Only a card scrolled up to the column's top edge opens below, and
+   that card sits above the bar rather than under it, so lifting the whole
+   card uncovers nothing of the card itself. */
+.matchmaker-queue-card[data-breakdown="below"]:hover {
+  z-index: 2;
+}
+
 /* The title over a hairline, so the chart reads as a figure with a heading
    rather than as one more line of the card. */
 .matchmaker-queue-breakdown-head {

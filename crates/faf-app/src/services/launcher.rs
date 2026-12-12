@@ -1014,8 +1014,8 @@ fn replay_metadata(
 /// What Forged Alliance is told when this client cannot say what the player is
 /// rated: TrueSkill's starting pair, which is what the server itself seeds a
 /// new account with and what the Python client sends in the same situation.
-const DEFAULT_MEAN: i32 = 1_500;
-const DEFAULT_DEVIATION: i32 = 500;
+const DEFAULT_MEAN: f64 = 1_500.0;
+const DEFAULT_DEVIATION: f64 = 500.0;
 
 /// Add the player and automatic-lobby arguments that the server deliberately
 /// does not own. This mirrors Java's `LaunchCommandBuilder` and Python's
@@ -1155,8 +1155,8 @@ mod tests {
             ratings: vec![PlayerLobbyRating {
                 leaderboard: "global".into(),
                 rating: 1_200,
-                mean: 1_800,
-                deviation: 200,
+                mean: 1_800.0,
+                deviation: 200.0,
                 games_played: 374,
             }],
             country: "de".into(),
@@ -1220,6 +1220,19 @@ mod tests {
         assert!(args
             .windows(2)
             .any(|pair| pair == ["/gameoptions", "Timeouts:3"]));
+    }
+
+    /// #816: the game makes its rating from this pair, so it goes out as the
+    /// server sent it. Rounded to whole numbers, 1522.6 and 75.4 put the game
+    /// at floor(1523 - 225) = 1298 while everybody else said 1296.
+    #[test]
+    fn the_rating_pair_reaches_the_game_unrounded() {
+        let mut profile = profile();
+        profile.ratings[0].mean = 1_522.6;
+        profile.ratings[0].deviation = 75.4;
+        let args = launch_arguments(&launch(), Some(&profile));
+        assert!(args.windows(2).any(|pair| pair == ["/mean", "1522.6"]));
+        assert!(args.windows(2).any(|pair| pair == ["/deviation", "75.4"]));
     }
 
     #[test]

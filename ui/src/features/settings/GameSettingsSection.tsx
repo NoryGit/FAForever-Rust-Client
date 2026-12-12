@@ -9,6 +9,7 @@ import { SettingRow, SettingsGroup, SettingsSwitch } from "./SettingControls";
 import { gameNeedsALaunchWrapper, runsOnWindows } from "../../shared/platform";
 import { LinuxRuntimeSettings } from "./LinuxRuntimeSettings";
 import { CompanionProgramsSettings } from "./CompanionProgramsSettings";
+import { FafDebuggerSetting } from "./FafDebuggerSetting";
 
 /// Mirrors `faf_domain::state::settings::MAX_MAP_GENERATOR_INSTANCES`, so the
 /// list never offers a count the backend would quietly clamp.
@@ -219,6 +220,10 @@ export function GameSettingsSection() {
             />
           </SettingRow>
         )}
+
+        {/* Windows only too: the debugger is a Windows program, and the
+            client starts it on Windows alone. */}
+        {runsOnWindows() && <FafDebuggerSetting />}
 
         <SettingRow
           label={t("settings.game.multipleInstances")}

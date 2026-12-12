@@ -195,7 +195,7 @@ async fn a_traversing_folder_name_never_reaches_the_port() {
     )
     .await;
     match app.snapshot().uploads.status {
-        UploadStatus::Failed { reason } => assert!(reason.contains("not a folder name")),
+        UploadStatus::Failed { reason, .. } => assert!(reason.contains("not a folder name")),
         other => panic!("expected a refusal, got {other:?}"),
     }
 }
@@ -318,9 +318,7 @@ async fn a_publish_watched_to_the_end_raises_no_notification() {
 #[tokio::test]
 async fn a_failure_reports_the_reason() {
     let h = harness(
-        UploadStatus::Failed {
-            reason: "A map with that name already exists.".into(),
-        },
+        UploadStatus::failed("A map with that name already exists."),
         Duration::ZERO,
     );
     h.app
@@ -341,7 +339,7 @@ async fn a_failure_reports_the_reason() {
     )
     .await;
     match h.app.snapshot().uploads.status {
-        UploadStatus::Failed { reason } => assert!(reason.contains("already exists")),
+        UploadStatus::Failed { reason, .. } => assert!(reason.contains("already exists")),
         other => panic!("expected a failure, got {other:?}"),
     }
 }

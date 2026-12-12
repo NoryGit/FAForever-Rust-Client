@@ -231,6 +231,43 @@
   color: var(--color-error-text);
 }
 
+/* The facts behind a failure (issue 813): folded, because the sentence above is
+   what the author reads, and this is what they pass on. */
+.upload-failure-details {
+  margin-top: var(--space-2);
+  font-size: 12px;
+}
+
+.upload-failure-details > summary {
+  width: fit-content;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.upload-failure-details-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+.upload-failure-details pre {
+  max-height: 180px;
+  margin: 0;
+  padding: var(--space-2);
+  overflow: auto;
+  scrollbar-gutter: stable;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+
 .upload-actions {
   display: flex;
   justify-content: flex-end;

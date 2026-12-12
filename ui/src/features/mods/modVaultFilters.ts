@@ -37,6 +37,34 @@ export const MOD_PRESETS: Array<[ModPreset, MessageKey]> = [
 ];
 
 /**
+ * The presets drawn as buttons. Not `ui` any more (#812): the type is now a
+ * pair of quick filters beside the presets, and "Highest rated" with "UI
+ * mods" ticked is exactly what that preset was. It stays in `MOD_PRESETS`
+ * because a saved preference or a saved search may still name it, and both
+ * are read as that pair (see `effectiveModType` and `shownModPreset`).
+ */
+export const MOD_PRESET_BUTTONS = MOD_PRESETS.filter(([key]) => key !== "ui");
+
+/** The type the list is narrowed to: the quick filter's, or the old `ui` preset's. */
+export function effectiveModType(preset: ModPreset, modType: ModTypeFilter): ModTypeFilter {
+  return preset === "ui" ? "ui" : modType;
+}
+
+/** The preset button that reads as chosen. The old `ui` preset sorted by rating. */
+export function shownModPreset(preset: ModPreset): ModPreset {
+  return preset === "ui" ? "rating" : preset;
+}
+
+/**
+ * The type quick filters: ticking one narrows the list to it and unticks the
+ * other, unticking it widens the list to every mod again. A mod is one or the
+ * other, so "both" would be the same list as "neither".
+ */
+export function nextModType(current: ModTypeFilter, clicked: Exclude<ModTypeFilter, "all">): ModTypeFilter {
+  return current === clicked ? "all" : clicked;
+}
+
+/**
  * Where the search box is allowed to match.
  *
  * "name" is the floor, and the reported bug: searching "reui" against the

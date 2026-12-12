@@ -152,7 +152,7 @@ impl<'de> Deserialize<'de> for ConnectivityPreferences {
 /// Every one of these is off, and that is the point: a GUI client spawning a
 /// console-subsystem child (`java.exe`, the Go adapter, `faf-uid`) makes
 /// Windows open a console window for it, and the Java ICE adapter can raise two
-/// JavaFX windows of its own. None of that is something a player asked for, so
+/// windows of its own. None of that is something a player asked for, so
 /// the client suppresses all of it and these switches hand it back to whoever
 /// is actually debugging a connection or a generator run.
 ///

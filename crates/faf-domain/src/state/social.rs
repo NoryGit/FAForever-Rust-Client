@@ -19,14 +19,23 @@ use specta::Type;
 /// One conservative displayed rating from the lobby's live `player_info`
 /// snapshot. This deliberately stays smaller than the player-card API model:
 /// chat only needs an instant hover summary, not history or win/loss details.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+// No `Eq`: the TrueSkill pair is `f64`, see below.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerLobbyRating {
     pub leaderboard: String,
     pub rating: i32,
-    /// TrueSkill parameters passed to Forged Alliance for the in-game lobby.
-    pub mean: i32,
-    pub deviation: i32,
+    /// TrueSkill parameters passed to Forged Alliance for the in-game lobby,
+    /// exactly as the server sent them.
+    ///
+    /// Not rounded to whole numbers (#816). Forged Alliance makes the rating
+    /// it shows from this pair, `floor(mean - 3 * deviation)`, so a deviation
+    /// rounded by up to half a point moved the in-game rating by up to one and
+    /// a half, and with the mean's own rounding and the floor the game showed
+    /// a rating up to three points off the one the client, the server and the
+    /// website agree on.
+    pub mean: f64,
+    pub deviation: f64,
     /// Zero when the lobby omitted the count.
     pub games_played: i32,
 }
@@ -34,7 +43,7 @@ pub struct PlayerLobbyRating {
 /// What the lobby knows about one account. The chat roster renders the flag,
 /// avatar and clan tag from this, and the user menu needs `id` because the
 /// social/party wire commands address players by id, not by name.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerProfile {
     pub id: i32,
@@ -106,7 +115,7 @@ pub struct LoginLookup {
 /// names in one session is a lot; the oldest answers go first.
 pub const MAX_LOGIN_LOOKUPS: usize = 200;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SocialState {
     #[serde(default)]
@@ -154,7 +163,7 @@ impl SocialState {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(
     tag = "type",
     content = "payload",

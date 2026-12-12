@@ -78,6 +78,7 @@ pub mod connectivity;
 pub mod coop;
 pub mod discord;
 pub mod events;
+pub mod fa_debugger;
 pub(crate) mod faf_content;
 mod file_cache;
 pub mod galactic_war;

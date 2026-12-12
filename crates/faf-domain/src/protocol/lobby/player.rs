@@ -215,14 +215,19 @@ pub(super) fn player_lobby_ratings(player: &Value) -> Option<Vec<PlayerLobbyRati
             Some(PlayerLobbyRating {
                 leaderboard: leaderboard.clone(),
                 rating: displayed_points(mean, deviation)?,
-                mean: whole_points(mean.round())?,
-                deviation: whole_points(deviation.round())?,
+                // As sent: see `PlayerLobbyRating::mean`.
+                mean: finite(mean)?,
+                deviation: finite(deviation)?,
                 games_played,
             })
         })
         .collect::<Vec<_>>();
     summaries.sort_by(|left, right| left.leaderboard.cmp(&right.leaderboard));
     Some(summaries)
+}
+
+fn finite(value: f64) -> Option<f64> {
+    value.is_finite().then_some(value)
 }
 
 pub(super) fn value_as_f64(value: &Value) -> Option<f64> {

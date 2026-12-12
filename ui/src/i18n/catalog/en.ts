@@ -5297,6 +5297,14 @@ export const en = {
   "settings.game.multipleInstances": "Allow multiple instances",
   "settings.game.forceAffinity": "Keep the game off the first CPU cores",
   "settings.game.forceAffinityHint": "On computers with six or more logical cores, Forged Alliance skips the first two, where the system does most of its own work. Applies from the next game.",
+  "settings.game.fafDebugger": "Use FAF Debugger when starting Forged Alliance",
+  "settings.game.fafDebuggerHint": "Starts the game through FAForever's debugger, FADeepProbe, which adds what it sees to the game log, in more detail when the game crashes. Downloaded from FAForever's GitHub when switched on.",
+  "settings.game.fafDebugger.update": "Get latest version",
+  "settings.game.fafDebugger.updating": "Downloading…",
+  "settings.game.fafDebugger.notDownloaded": "Not downloaded",
+  "settings.game.fafDebugger.version": "Version {version}",
+  "settings.game.fafDebugger.versionUnknown": "Downloaded",
+  "settings.game.fafDebugger.failed": "Could not download the debugger: {reason}",
   // Joining used to fetch whatever a lobby required the moment you
   // double-clicked it. Two dialogs answer that: what is about to arrive, and
   // then what is arriving.
@@ -6335,6 +6343,10 @@ export const en = {
   "mods.view.searchFailed": "Could not search the mod vault",
   "uploads.hide": "Hide",
   "uploads.stopPublishing": "Stop publishing",
+  "uploads.errorDetails": "Error details",
+  "uploads.errorDetailsHint": "For FAF's administrators: copy it into your report.",
+  "uploads.copyDetails": "Copy",
+  "uploads.copied": "Copied",
   "uploads.hideHint": "The upload keeps running. Its progress stays in the status bar, and a notification says when it is done.",
   "status.upload.label": "Publishing to the vault",
   "lobby.details.joinAgain": "Try joining again",

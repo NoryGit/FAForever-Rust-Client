@@ -1,0 +1,1 @@
+- The ICE adapter is updated to 3.4.2: it starts faster, its download is a third of the size, and its logs no longer show passwords or full IP addresses, so they are safe to post.

@@ -2659,7 +2659,7 @@ export type CustomGameView = "tiles" | "list";
  *  Every one of these is off, and that is the point: a GUI client spawning a
  *  console-subsystem child (`java.exe`, the Go adapter, `faf-uid`) makes
  *  Windows open a console window for it, and the Java ICE adapter can raise two
- *  JavaFX windows of its own. None of that is something a player asked for, so
+ *  windows of its own. None of that is something a player asked for, so
  *  the client suppresses all of it and these switches hand it back to whoever
  *  is actually debugging a connection or a generator run.
  *
@@ -3823,6 +3823,17 @@ export type GamePreferences = {
 	 *  `ForceAffinity = "true"`. On by default, as in both reference clients.
 	 */
 	forceAffinity?: boolean,
+	/**
+	 *  Start Forged Alliance through FAF's debugger, FADeepProbe, which adds
+	 *  what it learns about a crash to the game's log (the Java client's
+	 *  "Use FAF Debugger when starting Forged Alliance").
+	 *
+	 *  The debugger is downloaded from FAForever's own GitHub releases when
+	 *  this is switched on, into the client's data folder. A launch with this
+	 *  on and no debugger on disk starts the game directly, as the Java client
+	 *  does. Off by default: it is a diagnostic aid. Windows only.
+	 */
+	fafDebugger?: boolean,
 };
 
 /**
@@ -3850,6 +3861,7 @@ export type GamePreferencesPatch = {
 	companions?: CompanionProgram[],
 	autoUpdateMapAndMods?: boolean,
 	forceAffinity?: boolean,
+	fafDebugger?: boolean,
 };
 
 export type GeneralPreferences = {
@@ -8213,9 +8225,19 @@ export type PlayerLeaguePlacement = {
 export type PlayerLobbyRating = {
 	leaderboard: string,
 	rating: number,
-	/**  TrueSkill parameters passed to Forged Alliance for the in-game lobby. */
-	mean: number,
-	deviation: number,
+	/**
+	 *  TrueSkill parameters passed to Forged Alliance for the in-game lobby,
+	 *  exactly as the server sent them.
+	 *
+	 *  Not rounded to whole numbers (#816). Forged Alliance makes the rating
+	 *  it shows from this pair, `floor(mean - 3 * deviation)`, so a deviation
+	 *  rounded by up to half a point moved the in-game rating by up to one and
+	 *  a half, and with the mean's own rounding and the floor the game showed
+	 *  a rating up to three points off the one the client, the server and the
+	 *  website agree on.
+	 */
+	mean: number | null,
+	deviation: number | null,
 	/**  Zero when the lobby omitted the count. */
 	gamesPlayed: number,
 };
@@ -14998,7 +15020,17 @@ export type UploadStatus = { type: "idle" } |
 } } |
 /**  Mods only: the archive is in storage and the API is being told. */
 { type: "finishing" } | { type: "succeeded" } | { type: "failed"; payload: {
+	/**  One sentence for the dialog. */
 	reason: string,
+	/**
+	 *  Everything known about the failure, for a FAF administrator rather
+	 *  than for the author: which request failed, its status, where it
+	 *  went and the server's whole answer. The dialog shows it folded,
+	 *  with a button to copy it (#813). Empty where there is nothing
+	 *  beyond the reason, such as a folder name refused before anything
+	 *  was sent.
+	 */
+	details?: string,
 } };
 
 export type UploadsCommand = { type: "open"; payload: {

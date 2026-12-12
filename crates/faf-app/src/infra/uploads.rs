@@ -132,7 +132,16 @@ impl UploadsPort for UploadsClient {
                     Ok(RunEnd::Published) => UploadStatus::Succeeded,
                     // Nothing was published, and nothing failed.
                     Ok(RunEnd::CalledOff) => UploadStatus::Idle,
-                    Err(reason) => UploadStatus::Failed { reason },
+                    Err(failure) => {
+                        let details = failure_report(&request, &failure);
+                        // In the log as well: a dialog hidden before the end
+                        // reports by notification, which has no room for it.
+                        tracing::warn!(%details, "publish failed");
+                        UploadStatus::Failed {
+                            reason: failure.reason,
+                            details,
+                        }
+                    }
                 })
                 .await;
         });
@@ -235,7 +244,7 @@ async fn run(
     request: &UploadRequest,
     tx: &mpsc::Sender<UploadStatus>,
     called_off: &CancellationToken,
-) -> Result<RunEnd, String> {
+) -> Result<RunEnd, Failure> {
     let token = tokens.get().ok_or_else(|| "not logged in".to_string())?;
 
     let source = source_folder(request)?;
@@ -255,10 +264,10 @@ async fn run(
 /// `committed` is still down: then drop it there, which tears the request
 /// down mid-body, and say so.
 async fn send_unless_called_off(
-    sending: impl std::future::Future<Output = Result<(), String>>,
+    sending: impl std::future::Future<Output = Result<(), Failure>>,
     committed: &UploadCommitment,
     called_off: &CancellationToken,
-) -> Result<RunEnd, String> {
+) -> Result<RunEnd, Failure> {
     tokio::pin!(sending);
     tokio::select! {
         biased;
@@ -756,7 +765,7 @@ async fn send(
     archive: &Path,
     tx: &mpsc::Sender<UploadStatus>,
     committed: &std::sync::Arc<UploadCommitment>,
-) -> Result<(), String> {
+) -> Result<(), Failure> {
     let total_bytes = tokio::fs::metadata(archive)
         .await
         .map_err(|error| format!("could not read the archive: {error}"))?
@@ -952,7 +961,7 @@ async fn upload_map(
     total_bytes: u64,
     tx: &mpsc::Sender<UploadStatus>,
     committed: &std::sync::Arc<UploadCommitment>,
-) -> Result<(), String> {
+) -> Result<(), Failure> {
     let file = tokio::fs::File::open(archive)
         .await
         .map_err(|error| format!("could not read the archive: {error}"))?;
@@ -1000,7 +1009,7 @@ async fn upload_map(
         // The vault unpacks and checks the map before it answers, and the
         // gateway in front of it stops waiting long before it is done.
         if gateway_gave_up(response.status()) {
-            return Err(MAY_BE_PUBLISHED.to_string());
+            return Err(Failure::from(MAY_BE_PUBLISHED));
         }
         check_upload(response, "the map upload", total_bytes).await
     };
@@ -1024,7 +1033,7 @@ async fn upload_mod(
     total_bytes: u64,
     tx: &mpsc::Sender<UploadStatus>,
     committed: &std::sync::Arc<UploadCommitment>,
-) -> Result<(), String> {
+) -> Result<(), Failure> {
     // 1. Ask FAF where to put it.
     let response = http
         .get(format!("{}/mods/upload/start", config.api_base))
@@ -1087,10 +1096,15 @@ async fn upload_mod(
             })?;
         check_upload(stored, "the archive upload", total_bytes).await
     };
+    // From here on FAF knows this upload by its request id, which is what an
+    // administrator looks it up by.
+    let known_as =
+        |failure: Failure| failure.with_line(format!("FAF upload request: {request_id}"));
     watch
         .guard(TRANSFER_STALL_TIMEOUT, UPLOAD_RESPONSE_DEADLINE, store)
         .await
-        .map_err(|stalled| stalled.to_string())??;
+        .map_err(|stalled| Failure::from(stalled.to_string()))?
+        .map_err(known_as)?;
 
     // 3. Tell FAF it landed. Until this, the upload does not exist as far as
     //    the vault is concerned, and from here a call-off is too late.
@@ -1119,9 +1133,11 @@ async fn upload_mod(
         .await
         .map_err(|error| completion_failure(&error))?;
     if gateway_gave_up(completed.status()) {
-        return Err(MAY_BE_PUBLISHED.to_string());
+        return Err(known_as(Failure::from(MAY_BE_PUBLISHED)));
     }
-    check(completed, "completing the mod upload").await
+    check(completed, "completing the mod upload")
+        .await
+        .map_err(known_as)
 }
 
 /// What the dialog says when the vault took the upload but no answer came
@@ -1151,18 +1167,22 @@ fn completion_failure(error: &reqwest::Error) -> String {
     )
 }
 
-async fn check(response: reqwest::Response, what: &str) -> Result<(), String> {
+async fn check(response: reqwest::Response, what: &str) -> Result<(), Failure> {
     check_body(response, what).await.map(|_| ())
 }
 
 /// Fail with the server's own wording where there is any.
-async fn check_body(response: reqwest::Response, what: &str) -> Result<String, String> {
+async fn check_body(response: reqwest::Response, what: &str) -> Result<String, Failure> {
     let status = response.status();
+    let facts = ResponseFacts::of(&response);
     let body = response.text().await.unwrap_or_default();
     if status.is_success() {
         return Ok(body);
     }
-    Err(explain(status, &body, what, None))
+    Err(Failure {
+        reason: explain(status, &body, what, None),
+        details: facts.report(what, status, &body),
+    })
 }
 
 /// As `check`, but able to say how big the archive was: of the rejections a
@@ -1171,13 +1191,143 @@ async fn check_upload(
     response: reqwest::Response,
     what: &str,
     archive_bytes: u64,
-) -> Result<(), String> {
+) -> Result<(), Failure> {
     let status = response.status();
+    let facts = ResponseFacts::of(&response);
     let body = response.text().await.unwrap_or_default();
     if status.is_success() {
         return Ok(());
     }
-    Err(explain(status, &body, what, Some(archive_bytes)))
+    Err(Failure {
+        reason: explain(status, &body, what, Some(archive_bytes)),
+        details: facts.report(what, status, &body),
+    })
+}
+
+/// Why a publish failed: the sentence the dialog shows, and the facts behind
+/// it for whoever has to find out why (#813). Most steps have only the
+/// sentence. A request the server refused has the rest: the dialog used to
+/// say "The archive upload failed: 404 Not Found" and nothing else, because
+/// the storage's own answer was XML and so was dropped as a gateway's page.
+#[derive(Debug, PartialEq, Eq)]
+struct Failure {
+    reason: String,
+    details: String,
+}
+
+impl Failure {
+    /// One more fact, ahead of the others.
+    fn with_line(mut self, line: String) -> Self {
+        self.details = if self.details.is_empty() {
+            line
+        } else {
+            format!("{line}\n{}", self.details)
+        };
+        self
+    }
+}
+
+impl From<String> for Failure {
+    fn from(reason: String) -> Self {
+        Self {
+            reason,
+            details: String::new(),
+        }
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(reason: &str) -> Self {
+        reason.to_string().into()
+    }
+}
+
+/// The most of a server's answer the report keeps. A storage error is a few
+/// hundred bytes; a gateway's HTML page can be far longer and says little more
+/// after its title.
+const MAX_REPORTED_BODY: usize = 4000;
+
+/// Response headers that name the request in the logs of whoever answered it:
+/// Cloudflare's ray, the object storage's request ids, the API's own.
+const TRACE_HEADERS: [&str; 5] = [
+    "cf-ray",
+    "x-amz-request-id",
+    "x-amz-id-2",
+    "x-request-id",
+    "date",
+];
+
+/// What a refused response says about itself, taken before its body is read.
+struct ResponseFacts {
+    url: String,
+    headers: Vec<String>,
+}
+
+impl ResponseFacts {
+    fn of(response: &reqwest::Response) -> Self {
+        Self {
+            url: reportable_url(response.url()),
+            headers: TRACE_HEADERS
+                .iter()
+                .filter_map(|name| {
+                    let value = response.headers().get(*name)?.to_str().ok()?;
+                    Some(format!("{name}: {value}"))
+                })
+                .collect(),
+        }
+    }
+
+    fn report(&self, what: &str, status: reqwest::StatusCode, body: &str) -> String {
+        let mut lines = vec![
+            format!("Step: {what}"),
+            format!("Status: {status}"),
+            format!("URL: {}", self.url),
+        ];
+        lines.extend(self.headers.iter().cloned());
+        let body = body.trim();
+        if !body.is_empty() {
+            let mut kept: String = body.chars().take(MAX_REPORTED_BODY).collect();
+            if kept.len() < body.len() {
+                kept.push_str("\n[cut]");
+            }
+            lines.push(String::new());
+            lines.push(kept);
+        }
+        lines.join("\n")
+    }
+}
+
+/// A URL without its query or fragment. The storage URL is signed in its
+/// query string, and a report meant to be pasted into Discord must not carry
+/// a working signature; the host and path are what tell the bucket and the
+/// object apart.
+fn reportable_url(url: &reqwest::Url) -> String {
+    let mut url = url.clone();
+    url.set_query(None);
+    url.set_fragment(None);
+    url.to_string()
+}
+
+/// The whole report the dialog offers to copy: what was being published, by
+/// which client and when, then the failure and its facts.
+fn failure_report(request: &UploadRequest, failure: &Failure) -> String {
+    let kind = match request.kind {
+        UploadKind::Map => "map",
+        UploadKind::Mod => "mod",
+    };
+    let mut lines = vec![
+        format!("FAF Rust client {}", env!("CARGO_PKG_VERSION")),
+        format!(
+            "Time: {}",
+            chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC")
+        ),
+        format!("Publishing {kind}: {}", request.folder_name),
+        format!("Error: {}", failure.reason),
+    ];
+    if !failure.details.is_empty() {
+        lines.push(failure.details.clone());
+    }
+    lines.join("\n")
 }
 
 fn explain(
@@ -1855,7 +2005,7 @@ version = 3
         let flag = DroppedFlag(dropped.clone());
         let sending = async move {
             let _flag = flag;
-            std::future::pending::<Result<(), String>>().await
+            std::future::pending::<Result<(), Failure>>().await
         };
 
         called_off.cancel();
@@ -2037,5 +2187,86 @@ mod gateway_tests {
                 "{status}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod failure_report_tests {
+    use super::*;
+    use reqwest::StatusCode;
+
+    const NO_SUCH_KEY: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchBucket</Code><Message>The specified bucket does not exist</Message></Error>";
+
+    /// #813: the dialog said "404 Not Found" and nothing else, because the
+    /// storage's answer is XML and was dropped as a gateway's page. The
+    /// sentence stays short; the report keeps the answer.
+    #[test]
+    fn a_refused_storage_upload_keeps_the_storage_answer_for_the_report() {
+        let facts = ResponseFacts {
+            url: "https://storage.example/mods/abc.zip".into(),
+            headers: vec!["x-amz-request-id: 17A2".into()],
+        };
+        let status = StatusCode::NOT_FOUND;
+        let reason = explain(status, NO_SUCH_KEY, "the archive upload", Some(1024));
+        assert_eq!(reason, "the archive upload failed: 404 Not Found");
+
+        let report = facts.report("the archive upload", status, NO_SUCH_KEY);
+        assert!(report.contains("Status: 404 Not Found"), "{report}");
+        assert!(
+            report.contains("URL: https://storage.example/mods/abc.zip"),
+            "{report}"
+        );
+        assert!(report.contains("x-amz-request-id: 17A2"), "{report}");
+        assert!(report.contains("<Code>NoSuchBucket</Code>"), "{report}");
+    }
+
+    /// The storage URL is signed in its query, and the report is meant to be
+    /// pasted where anyone can read it.
+    #[test]
+    fn the_reported_url_carries_no_signature() {
+        let signed = reqwest::Url::parse(
+            "https://storage.example/mods/abc.zip?X-Amz-Credential=KEY&X-Amz-Signature=SIG#part",
+        )
+        .unwrap();
+        assert_eq!(
+            reportable_url(&signed),
+            "https://storage.example/mods/abc.zip"
+        );
+    }
+
+    #[test]
+    fn a_long_answer_is_cut() {
+        let facts = ResponseFacts {
+            url: "https://api.example/mods/upload/complete".into(),
+            headers: Vec::new(),
+        };
+        let page = "x".repeat(MAX_REPORTED_BODY + 50);
+        let report = facts.report("completing the mod upload", StatusCode::BAD_REQUEST, &page);
+        assert!(report.ends_with("[cut]"), "{report}");
+        assert!(report.len() < page.len() + 200);
+    }
+
+    #[test]
+    fn the_report_names_the_subject_and_puts_extra_facts_first() {
+        let request = UploadRequest {
+            kind: UploadKind::Mod,
+            folder_name: "my_mod".into(),
+            display_name: "My mod".into(),
+            ranked: false,
+            source_path: None,
+            rename_to: String::new(),
+        };
+        let failure = Failure {
+            reason: "the archive upload failed: 404 Not Found".into(),
+            details: "Status: 404 Not Found".into(),
+        }
+        .with_line("FAF upload request: r-1".into());
+        let report = failure_report(&request, &failure);
+        let lines: Vec<&str> = report.lines().collect();
+        assert!(lines[0].starts_with("FAF Rust client "), "{report}");
+        assert_eq!(lines[2], "Publishing mod: my_mod");
+        assert_eq!(lines[3], "Error: the archive upload failed: 404 Not Found");
+        assert_eq!(lines[4], "FAF upload request: r-1");
+        assert_eq!(lines[5], "Status: 404 Not Found");
     }
 }
