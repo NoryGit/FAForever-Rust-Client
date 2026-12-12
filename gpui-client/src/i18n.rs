@@ -309,8 +309,6 @@ fn write_stored_language_at(path: &Path, locale: &'static str) {
 /// Only a real user choice (such as the Settings language picker) calls this;
 /// automatic startup detection calls [`set_language`] without writing back, so
 /// changing the OS language keeps being followed until the user chooses one.
-// Remove this allow once the Settings language picker calls it.
-#[allow(dead_code)]
 pub fn choose_language(language: &str) {
     let Some(locale) = is_locale(language) else {
         tracing::warn!(language, "ignoring unknown language choice");

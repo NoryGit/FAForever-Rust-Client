@@ -173,13 +173,11 @@ impl TourneyDisplay {
     }
 
     /// Finished matches stay masked until streamer mode is switched off.
-    #[allow(dead_code)] // Used when the bracket and match lists are ported.
     pub fn masked(&self, entry: &TourneyMatch) -> bool {
         self.streamer && entry.status == MatchStatus::Done
     }
 
     /// Reveal just the participants in a matchup inside streamer mode.
-    #[allow(dead_code)] // Used when the bracket and match lists are ported.
     pub fn matchup_shown(&self, event_id: &str, entry: &TourneyMatch) -> bool {
         self.masked(entry)
             && self
@@ -188,7 +186,6 @@ impl TourneyDisplay {
                 .is_some_and(|matches| matches.contains(&entry.id))
     }
 
-    #[allow(dead_code)] // Used when the bracket and match lists are ported.
     pub fn toggle_matchup(&mut self, event_id: &str, match_id: &str, cx: &App) {
         let matches = self.shown_matchups.entry(event_id.to_owned()).or_default();
         if !matches.remove(match_id) {
@@ -235,7 +232,6 @@ fn preferences_path() -> PathBuf {
 }
 
 /// Names a team by its players for the Show players setting.
-#[allow(dead_code)] // Used when the bracket and match lists are ported.
 pub fn players_label(event: &Tourney, team_id: Option<&str>) -> Option<String> {
     let team = event.team(team_id?)?;
     let names: Vec<_> = event

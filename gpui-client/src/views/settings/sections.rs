@@ -108,25 +108,6 @@ pub fn section_meta(section: SettingsSection) -> SectionMeta {
     }
 }
 
-/// Map a backend `NotificationAction::OpenSettings { section }` name onto a
-/// sidebar section. Mirrors `sectionForNotification` in `settingsNavigation.ts`.
-#[allow(dead_code)]
-pub fn section_for_notification(section: &str) -> Option<SettingsSection> {
-    match section {
-        "paths" | "folders" => Some(SettingsSection::Paths),
-        "gameCache" | "cache" => Some(SettingsSection::Cache),
-        "updates" | "general" => Some(SettingsSection::General),
-        "appearance" => Some(SettingsSection::Appearance),
-        "chat" => Some(SettingsSection::Chat),
-        "notifications" => Some(SettingsSection::Notifications),
-        "account" | "discord" => Some(SettingsSection::Account),
-        "game" => Some(SettingsSection::Game),
-        "connectivity" => Some(SettingsSection::Connectivity),
-        "diagnostics" | "debugWindows" => Some(SettingsSection::Diagnostics),
-        _ => None,
-    }
-}
-
 fn section_index(section: SettingsSection) -> usize {
     match section {
         SettingsSection::General => 0,
@@ -529,30 +510,33 @@ mod tests {
     #[test]
     fn notification_sections_map_backend_names() {
         assert_eq!(
-            section_for_notification("paths"),
+            crate::notifications::settings_section_for_notification("paths"),
             Some(SettingsSection::Paths)
         );
         assert_eq!(
-            section_for_notification("folders"),
+            crate::notifications::settings_section_for_notification("folders"),
             Some(SettingsSection::Paths)
         );
         assert_eq!(
-            section_for_notification("gameCache"),
+            crate::notifications::settings_section_for_notification("gameCache"),
             Some(SettingsSection::Cache)
         );
         assert_eq!(
-            section_for_notification("updates"),
+            crate::notifications::settings_section_for_notification("updates"),
             Some(SettingsSection::General)
         );
         assert_eq!(
-            section_for_notification("discord"),
+            crate::notifications::settings_section_for_notification("discord"),
             Some(SettingsSection::Account)
         );
         assert_eq!(
-            section_for_notification("debugWindows"),
+            crate::notifications::settings_section_for_notification("debugWindows"),
             Some(SettingsSection::Diagnostics)
         );
-        assert_eq!(section_for_notification("somethingElse"), None);
+        assert_eq!(
+            crate::notifications::settings_section_for_notification("somethingElse"),
+            None
+        );
     }
 
     #[test]

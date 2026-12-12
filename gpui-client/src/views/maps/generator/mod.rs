@@ -635,14 +635,6 @@ impl GeneratorDialog {
         self.on_form_edited(cx);
     }
 
-    #[allow(dead_code)]
-    pub(super) fn set_count(&mut self, count: u32, window: &mut Window, cx: &mut Context<Self>) {
-        let clamped = count.clamp(1, MAX_MAPS_PER_RUN);
-        self.form.num_to_generate = Some(clamped);
-        self.sync_input(&self.count_input.clone(), clamped.to_string(), window, cx);
-        self.on_form_edited(cx);
-    }
-
     pub(super) fn reroll_seed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut bytes = [0u8; 8];
         let _ = getrandom::fill(&mut bytes);

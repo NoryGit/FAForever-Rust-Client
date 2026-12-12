@@ -395,14 +395,12 @@ impl PlayerTarget {
 type RowAction = Rc<dyn Fn(&TourneyPlayer, &mut Window, &mut App) -> AnyElement>;
 
 /// A trailing per-player control, for example the draft's Pick button.
-#[allow(dead_code)] // Used by the Teams and Draft sections.
 pub struct PlayerTableAction {
     pub heading: String,
     pub render: RowAction,
 }
 
 /// Virtual entrant table shared by Players and Teams.
-#[allow(dead_code)] // These sections are Port 10b.
 pub struct PlayerTable<'a> {
     pub event: &'a Tourney,
     pub state: &'a TourneyState,

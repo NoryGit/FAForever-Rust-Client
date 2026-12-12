@@ -36,7 +36,6 @@ fn marked(source: &str) -> Option<(Range<usize>, &str, Mark)> {
 
 /// Display the catalogue's two inline marks with native wrapping.
 /// The link callback receives the link's index in the translated sentence.
-#[allow(dead_code)] // The detail and bracket sections render these lines.
 pub fn rich_line(
     id: impl Into<ElementId>,
     source: &str,

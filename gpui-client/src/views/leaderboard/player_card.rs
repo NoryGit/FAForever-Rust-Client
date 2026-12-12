@@ -327,7 +327,6 @@ impl PlayerCard {
     }
 
     /// The core handle, for opening another view's dialogs from a tab.
-    #[allow(dead_code)]
     pub(super) fn core(&self) -> &Entity<Core> {
         &self.core
     }

@@ -1,7 +1,6 @@
 //! Curated chat emoji catalog, ranked search, and keyboard grid stepping,
 //! ported from `ui/src/features/chat/messages/emoji.ts`.
 
-use std::collections::HashMap;
 use std::sync::LazyLock;
 
 const EMOJI_CATALOG: &str = include_str!("../../../ui/src/features/chat/messages/emoji.ts");
@@ -25,35 +24,6 @@ pub(super) struct EmojiGroup {
 
 fn quoted_literals(input: &str) -> impl Iterator<Item = &str> {
     input.split('"').skip(1).step_by(2)
-}
-
-fn unescape_ts_string(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    let mut chars = raw.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '\\' && chars.peek() == Some(&'u') {
-            chars.next();
-            if chars.peek() == Some(&'{') {
-                chars.next();
-                let mut hex = String::new();
-                while let Some(&c) = chars.peek() {
-                    chars.next();
-                    if c == '}' {
-                        break;
-                    }
-                    hex.push(c);
-                }
-                if let Ok(code) = u32::from_str_radix(&hex, 16) {
-                    if let Some(decoded) = char::from_u32(code) {
-                        out.push(decoded);
-                        continue;
-                    }
-                }
-            }
-        }
-        out.push(ch);
-    }
-    out
 }
 
 static EMOJI_GROUPS: LazyLock<Vec<EmojiGroup>> = LazyLock::new(|| {
@@ -107,30 +77,6 @@ static ALL_EMOJI: LazyLock<Vec<&'static EmojiEntry>> = LazyLock::new(|| {
         .iter()
         .flat_map(|group| group.emoji.iter())
         .collect()
-});
-
-static PICKER_NAMES: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
-    ALL_EMOJI
-        .iter()
-        .map(|entry| (entry.ch, entry.name))
-        .collect()
-});
-
-static EXTRA_NAMES: LazyLock<HashMap<String, &'static str>> = LazyLock::new(|| {
-    let Some((_, rest)) = EMOJI_CATALOG.split_once("const EXTRA_EMOJI_NAMES") else {
-        return HashMap::new();
-    };
-    let Some((block, _)) = rest.split_once("};") else {
-        return HashMap::new();
-    };
-    let mut map = HashMap::new();
-    for line in block.lines() {
-        let mut fields = quoted_literals(line);
-        if let (Some(raw_key), Some(name)) = (fields.next(), fields.next()) {
-            map.insert(unescape_ts_string(raw_key), name);
-        }
-    }
-    map
 });
 
 pub(super) fn emoji_groups() -> &'static [EmojiGroup] {
@@ -199,38 +145,6 @@ pub(super) fn step_selection(current: usize, key: &str, total: usize) -> usize {
     };
     let max = (total - 1) as isize;
     (current as isize + step).clamp(0, max) as usize
-}
-
-fn strip_variation(value: &str) -> String {
-    value.chars().filter(|&ch| ch != '\u{FE0F}').collect()
-}
-
-fn strip_skin_and_variation(value: &str) -> String {
-    value
-        .chars()
-        .filter(|&ch| ch != '\u{FE0F}' && !('\u{1F3FB}'..='\u{1F3FF}').contains(&ch))
-        .collect()
-}
-
-/// Name for a pasted or offered emoji, stripping variation selector, skin tone,
-/// and falling back to the first ZWJ segment when needed.
-#[allow(dead_code)]
-pub(super) fn emoji_name(ch: &str) -> Option<&'static str> {
-    let no_var = strip_variation(ch);
-    let no_skin = strip_skin_and_variation(ch);
-    let first_zwj = strip_skin_and_variation(ch.split('\u{200D}').next().unwrap_or(""));
-    for candidate in [ch, no_var.as_str(), no_skin.as_str(), first_zwj.as_str()] {
-        if candidate.is_empty() {
-            continue;
-        }
-        if let Some(&known) = PICKER_NAMES.get(candidate) {
-            return Some(known);
-        }
-        if let Some(&known) = EXTRA_NAMES.get(candidate) {
-            return Some(known);
-        }
-    }
-    None
 }
 
 #[cfg(test)]
@@ -304,14 +218,5 @@ mod tests {
         for (index, group) in emoji_groups().iter().enumerate() {
             assert_eq!(all[offsets[index]].ch, group.emoji[0].ch);
         }
-    }
-
-    #[test]
-    fn names_picker_and_extra_emoji_ignoring_modifiers() {
-        assert_eq!(emoji_name("\u{1F914}"), Some("thinking"));
-        assert_eq!(emoji_name("\u{1F935}"), Some("person in tuxedo"));
-        assert_eq!(emoji_name("\u{2764}\u{FE0F}"), Some("heart"));
-        assert_eq!(emoji_name("\u{1F44D}\u{1F3FD}"), Some("thumbs up"));
-        assert_eq!(emoji_name("\u{1FAE8}"), None);
     }
 }

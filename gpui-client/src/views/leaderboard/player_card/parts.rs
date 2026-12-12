@@ -6,7 +6,6 @@
 //! notice with Retry. One set, so the tabs read as parts of the same card.
 
 use faf_domain::state::PlayerMapStats;
-use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, IconName, Sizable};
 use gpui_kit::prelude::*;
@@ -488,12 +487,6 @@ pub fn history_failure(error: &str, player_id: i32, cx: &mut Context<PlayerCard>
         cx,
     )
     .into_any_element()
-}
-
-/// A primary button, for the one main action of a view.
-#[allow(dead_code)]
-pub fn primary(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {
-    crate::controls::button(id).primary().small().label(label)
 }
 
 /// A plain text tooltip for a `div`.

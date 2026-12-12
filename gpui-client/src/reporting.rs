@@ -58,7 +58,6 @@ pub fn open_report(
 }
 
 /// Open the moderation report dialog for a player known only by login.
-#[allow(dead_code)]
 pub fn open_report_by_login(core: &Entity<Core>, login: String, game_id: Option<i32>, cx: &App) {
     set_pending_game_id(game_id);
     core.read(cx)
