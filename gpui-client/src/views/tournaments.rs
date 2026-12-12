@@ -37,7 +37,6 @@ const PENDING_INTERVAL: Duration = Duration::from_secs(30);
 // The web client's five seconds for a captains' draft on screen
 // (`useTourneyDraftRefresh.ts`), less the jitter of the five-second ticker
 // that drives it. A refresh still running holds the next one back.
-const DRAFT_REFRESH_INTERVAL: Duration = Duration::from_millis(4_500);
 const SIDE_BY_SIDE_WIDTH: Pixels = px(900.);
 
 pub struct TournamentsView {
@@ -52,9 +51,9 @@ pub struct TournamentsView {
     selected: Option<String>,
     now: u32,
     last_pending: Option<Instant>,
-    last_draft: Option<Instant>,
-    /// A draft refresh is still running.
-    draft_in_flight: bool,
+    last_live: Option<Instant>,
+    /// A live refresh (draft or veto) is still running.
+    live_in_flight: bool,
     stacked: Option<bool>,
     list_visible: bool,
     page_focus: [FocusHandle; 5],
@@ -128,8 +127,8 @@ impl TournamentsView {
             selected: None,
             now: unix_now(),
             last_pending: None,
-            last_draft: None,
-            draft_in_flight: false,
+            last_live: None,
+            live_in_flight: false,
             stacked: None,
             list_visible: true,
             page_focus: std::array::from_fn(|_| cx.focus_handle()),
@@ -157,7 +156,7 @@ impl TournamentsView {
                 self.page = SitePage::Events;
                 self.list_visible = true;
                 self.last_pending = None;
-                self.last_draft = None;
+                self.last_live = None;
             }
             return;
         }
@@ -196,42 +195,51 @@ impl TournamentsView {
                 self.events.remeasure();
                 cx.notify();
             }
-            self.poll_draft(cx);
+            self.poll_live(cx);
         }
         self.poll_pending(window, cx);
     }
 
-    fn poll_draft(&mut self, cx: &mut Context<Self>) {
-        if self.page != SitePage::Events
-            || self.draft_in_flight
-            || self
-                .last_draft
-                .is_some_and(|last| last.elapsed() < DRAFT_REFRESH_INTERVAL)
-        {
+    /// Keep the open event current while somebody else can change it under
+    /// the reader: the captains' draft and running vetoes, as often as
+    /// `sections::matches::refresh_delay` says (the web's `useTourneyLiveRefresh`).
+    fn poll_live(&mut self, cx: &mut Context<Self>) {
+        if self.page != SitePage::Events || self.live_in_flight {
             return;
         }
-        let id = self.core.read(cx).read(|state| {
+        let due = self.core.read(cx).read(|state| {
             let tourney = &state.tourney;
             if tourney.pending.is_some()
                 || !matches!(tourney.detail_status, TourneyLoadStatus::Ready)
             {
                 return None;
             }
-            tourney
-                .open_event()
-                .filter(|event| event.status == TourneyStatus::Draft)
-                .map(|event| event.id.clone())
+            let event = tourney.open_event()?;
+            let delay = event_frame::sections::matches::refresh_delay(event)?;
+            Some((event.id.clone(), delay))
         });
-        if let Some(tournament_id) = id {
-            self.last_draft = Some(Instant::now());
-            self.draft_in_flight = true;
+        let Some((tournament_id, delay)) = due else {
+            return;
+        };
+        // The tick runs about once a second; half a second of slack keeps a
+        // 5 s delay from slipping to 6.
+        let slack = Duration::from_millis(500);
+        if self
+            .last_live
+            .is_some_and(|last| last.elapsed() < delay.saturating_sub(slack))
+        {
+            return;
+        }
+        {
+            self.last_live = Some(Instant::now());
+            self.live_in_flight = true;
             let refreshed = self
                 .core
                 .read(cx)
                 .dispatch_and_wait(TourneyRead::RefreshDetail { tournament_id });
             cx.spawn(async move |this, cx| {
                 let _ = refreshed.await;
-                let _ = this.update(cx, |this, _| this.draft_in_flight = false);
+                let _ = this.update(cx, |this, _| this.live_in_flight = false);
             })
             .detach();
         }

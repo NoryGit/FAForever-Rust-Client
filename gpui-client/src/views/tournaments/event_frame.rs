@@ -301,6 +301,9 @@ impl FrameDetail {
     }
 }
 
+/// The shape banners are drawn at for the website.
+const BANNER_ASPECT: f32 = 3.;
+
 pub(super) struct Frame {
     /// The event frame's section tab focus, by `Section as usize`; set
     /// just before drawing.
@@ -625,7 +628,8 @@ impl Frame {
             .flex()
             .flex_col()
             .justify_end()
-            .min_h(px(132.))
+            // Room for a banner's artwork to be seen at all.
+            .min_h(px(if self.banner.is_some() { 176. } else { 132. }))
             .gap(colors.space(3))
             .px(colors.space(3) * 2.)
             .pt(px(28.))
@@ -645,13 +649,27 @@ impl Frame {
                             .top_0()
                             .right_0()
                             .bottom_0()
-                            .w(relative(0.78))
+                            // Whole rather than cropped: banners are drawn for the
+                            // website at about 3:1, with artwork over all of it,
+                            // and cropped to the hero only a middle band survived.
+                            // As wide as the picture at the hero's height and
+                            // anchored right; a hero too narrow caps the width,
+                            // and the picture letterboxes evenly.
+                            .aspect_ratio(BANNER_ASPECT)
+                            .max_w(relative(0.78))
                             .opacity(0.55)
                             .child(
                                 crate::http::pictures::img(src.clone())
                                     .size_full()
-                                    .object_fit(ObjectFit::Cover),
-                            ),
+                                    .object_fit(ObjectFit::Contain),
+                            )
+                            // The picture's left edge melts into the surface
+                            // instead of standing as a hard line mid-hero.
+                            .child(div().absolute().inset_0().bg(linear_gradient(
+                                90.,
+                                linear_color_stop(colors.surface, 0.),
+                                linear_color_stop(colors.surface.opacity(0.), 0.3),
+                            ))),
                     )
                     .child(div().absolute().inset_0().bg(linear_gradient(
                         90.,

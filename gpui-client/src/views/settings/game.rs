@@ -181,6 +181,7 @@ pub struct GameUiState {
     pub persisted_arguments: String,
     pub automatic_instances: Option<u32>,
     pub companions: BTreeMap<String, CompanionDraftInputs>,
+    pub debugger: DebuggerUi,
     pub _subscriptions: Vec<Subscription>,
 }
 
@@ -236,6 +237,7 @@ impl GameUiState {
             persisted_arguments,
             automatic_instances: None,
             companions: BTreeMap::new(),
+            debugger: DebuggerUi::default(),
             _subscriptions: subs,
         };
         state.sync_companions(&prefs.companions, window, cx);
@@ -568,6 +570,7 @@ pub fn render_game_panels(
             )
             .into_any_element(),
         );
+        group2.push(render_debugger(view, colors, cx));
     }
 
     let core_mi = core.clone();
@@ -794,6 +797,171 @@ pub fn render_game_panels(
         .into_any_element(),
         companions_group.into_any_element(),
     ]
+}
+
+/// The FAF debugger beside its switch: the copy on disk and its download.
+#[derive(Default)]
+pub struct DebuggerUi {
+    /// `None` until the disk has been read, `Some(None)` with nothing
+    /// downloaded, an empty version when it is unknown.
+    pub version: Option<Option<String>>,
+    pub updating: bool,
+    pub error: Option<String>,
+    read: Option<Task<()>>,
+    download: Option<Task<()>>,
+}
+
+/// Download the newest FAF debugger on a runtime of its own: the download
+/// client needs Tokio, and nothing else in the client waits on it.
+fn download_debugger() -> Result<String, String> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| error.to_string())?
+        .block_on(faf_app::infra::fa_debugger::update())
+}
+
+impl super::SettingsView {
+    /// Read which debugger release is on disk, for the line under its switch.
+    pub(crate) fn read_debugger_version(&mut self, cx: &mut Context<Self>) {
+        if !cfg!(target_os = "windows") {
+            return;
+        }
+        let read = cx
+            .background_executor()
+            .spawn(async { faf_app::infra::fa_debugger::installed_version() });
+        self.game_ui.debugger.read = Some(cx.spawn(async move |this, cx| {
+            let version = read.await;
+            let _ = this.update(cx, |this, cx| {
+                this.game_ui.debugger.version = Some(version);
+                cx.notify();
+            });
+        }));
+    }
+
+    /// Fetch the newest debugger. Switching it on fetches too, as the Java
+    /// client does; when that fails with no copy on disk the switch goes back
+    /// off, since it would start nothing. An older copy keeps it on.
+    fn update_debugger(&mut self, switched_on: bool, cx: &mut Context<Self>) {
+        let debugger = &mut self.game_ui.debugger;
+        if debugger.updating {
+            return;
+        }
+        debugger.updating = true;
+        debugger.error = None;
+        let had_copy = matches!(debugger.version, Some(Some(_)));
+        let core = self.core.clone();
+        let download = cx
+            .background_executor()
+            .spawn(async { download_debugger() });
+        debugger.download = Some(cx.spawn(async move |this, cx| {
+            let result = download.await;
+            let _ = this.update(cx, |this, cx| {
+                let debugger = &mut this.game_ui.debugger;
+                debugger.updating = false;
+                match result {
+                    Ok(version) => debugger.version = Some(Some(version)),
+                    Err(reason) => {
+                        debugger.error = Some(t_args(
+                            "settings.game.fafDebugger.failed",
+                            &[("reason", &reason)],
+                        ));
+                        if switched_on && !had_copy {
+                            dispatch_game(
+                                &core,
+                                GamePreferencesPatch {
+                                    faf_debugger: Some(false),
+                                    ..Default::default()
+                                },
+                                cx,
+                            );
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        }));
+    }
+}
+
+/// "Use FAF Debugger when starting Forged Alliance", with the copy on disk
+/// and a button that fetches the newest under it. Windows only.
+fn render_debugger(
+    view: &super::SettingsView,
+    colors: &Tokens,
+    cx: &mut Context<super::SettingsView>,
+) -> AnyElement {
+    let debugger = &view.game_ui.debugger;
+    let enabled = view.settings.game.faf_debugger;
+    let status = if debugger.updating {
+        t("settings.game.fafDebugger.updating")
+    } else {
+        match &debugger.version {
+            None => String::new(),
+            Some(None) => t("settings.game.fafDebugger.notDownloaded"),
+            Some(Some(version)) if version.is_empty() => {
+                t("settings.game.fafDebugger.versionUnknown")
+            }
+            Some(Some(version)) => {
+                t_args("settings.game.fafDebugger.version", &[("version", version)])
+            }
+        }
+    };
+    let core = view.core.clone();
+    let this = cx.entity().downgrade();
+    div()
+        .flex()
+        .flex_col()
+        .child(setting_row(
+            t("settings.game.fafDebugger"),
+            Some(t("settings.game.fafDebuggerHint")),
+            debugger.error.clone(),
+            Some(t("settings.game.experimentalBadge")),
+            setting_switch(
+                "settings-game-faf-debugger",
+                enabled,
+                false,
+                t("settings.game.fafDebugger"),
+                move |on, _, cx| {
+                    dispatch_game(
+                        &core,
+                        GamePreferencesPatch {
+                            faf_debugger: Some(on),
+                            ..Default::default()
+                        },
+                        cx,
+                    );
+                    if on {
+                        let _ = this.update(cx, |view, cx| view.update_debugger(true, cx));
+                    }
+                },
+            ),
+            colors,
+        ))
+        // The copy on disk hangs from the switch without a rule between
+        // them, so it reads as part of that setting.
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_end()
+                .gap(colors.space(3))
+                .pb(px(12.))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(colors.muted)
+                        .child(status),
+                )
+                .child(
+                    crate::controls::button("settings-game-faf-debugger-update")
+                        .h(px(32.))
+                        .label(t("settings.game.fafDebugger.update"))
+                        .disabled(debugger.updating)
+                        .on_click(cx.listener(|view, _, _, cx| view.update_debugger(false, cx))),
+                ),
+        )
+        .into_any_element()
 }
 
 fn component_name(component: LinuxRuntimeComponent) -> &'static str {

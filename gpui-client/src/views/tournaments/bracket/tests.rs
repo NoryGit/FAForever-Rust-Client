@@ -486,3 +486,63 @@ fn deciders_without_a_pool_play_the_last_swiss_rounds() {
     let (found, _) = presentation::round_pool(&event, BracketSide::Decider, 1, None).unwrap();
     assert_eq!(found.id, "late");
 }
+
+#[test]
+fn a_running_veto_is_read_again_as_often_as_the_reader_waits_on_it() {
+    use crate::views::tournaments::event_frame::sections::matches::refresh_delay;
+    use faf_domain::state::tourney::MatchVeto;
+    use std::time::Duration;
+    let mut running = entry("m", BracketSide::Winners, 1, 0);
+    running.team1 = Some("t1".into());
+    running.team2 = Some("t2".into());
+    running.veto = Some(MatchVeto::default());
+    let event = |viewer_team: Option<&str>, organiser: bool, m: TourneyMatch| {
+        let mut event = Tourney {
+            status: TourneyStatus::Running,
+            matches: vec![m],
+            ..Default::default()
+        };
+        event.veto.enabled = true;
+        event.viewer.member_team_id = viewer_team.map(str::to_owned);
+        event.viewer.organiser = organiser;
+        event
+    };
+    let turn = Some(Duration::from_secs(5));
+    let watch = Some(Duration::from_secs(30));
+    assert_eq!(
+        refresh_delay(&event(Some("t2"), false, running.clone())),
+        turn
+    );
+    assert_eq!(refresh_delay(&event(None, true, running.clone())), turn);
+    assert_eq!(
+        refresh_delay(&event(Some("t3"), false, running.clone())),
+        watch
+    );
+    assert_eq!(refresh_delay(&event(None, false, running.clone())), watch);
+
+    let mut done = running.clone();
+    done.veto = Some(MatchVeto {
+        done: true,
+        ..Default::default()
+    });
+    assert_eq!(refresh_delay(&event(Some("t1"), false, done)), None);
+    let mut finished = running.clone();
+    finished.status = MatchStatus::Done;
+    assert_eq!(refresh_delay(&event(Some("t1"), false, finished)), None);
+    let mut unknown = running.clone();
+    unknown.team2 = None;
+    assert_eq!(refresh_delay(&event(Some("t1"), false, unknown)), None);
+    let mut off = event(Some("t1"), false, running);
+    off.veto.enabled = false;
+    assert_eq!(refresh_delay(&off), None);
+    let draft = Tourney {
+        status: TourneyStatus::Draft,
+        ..Default::default()
+    };
+    assert_eq!(refresh_delay(&draft), turn);
+    let signup = Tourney {
+        status: TourneyStatus::Signup,
+        ..Default::default()
+    };
+    assert_eq!(refresh_delay(&signup), None);
+}

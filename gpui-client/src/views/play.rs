@@ -93,6 +93,9 @@ pub struct PlayView {
     matchmaker: Option<Entity<matchmaker::MatchmakerView>>,
     coop: Option<Entity<coop::CoopView>>,
     galactic_war: Option<Entity<galactic_war::GalacticWarView>>,
+    /// Redraws the custom games once a minute so the lobby ages move on in a
+    /// list nothing else changes, as the web's once-a-minute clock does.
+    _clock: Task<()>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -172,6 +175,19 @@ impl PlayView {
             matchmaker: None,
             coop: None,
             galactic_war: None,
+            _clock: cx.spawn(async move |this, cx| loop {
+                cx.background_executor()
+                    .timer(Duration::from_secs(60))
+                    .await;
+                let alive = this.update(cx, |this, cx| {
+                    if this.tab_visible && this.mode == PlayMode::Custom {
+                        cx.notify();
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }),
             _subscriptions: [search_subscription, core_subscription],
         };
         for command in [MapsCommand::LoadInstalled, MapsCommand::LoadVault] {

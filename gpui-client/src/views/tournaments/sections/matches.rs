@@ -1366,6 +1366,44 @@ fn veto_settled(event: &Tourney, m: &TourneyMatch) -> bool {
         && (!event.faction_veto_on() || m.faction_veto.as_ref().is_none_or(|run| run.is_settled()))
 }
 
+/// A turn the reader is waiting on: the other captain's pick, the next draft step.
+const TURN_REFRESH: std::time::Duration = std::time::Duration::from_secs(5);
+/// A veto somebody else is running, which a spectator may be following.
+const WATCH_REFRESH: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// How often the open event is read again, or `None` for not at all: the
+/// web's `tourneyRefreshDelay`. The service has no push stream, so a captain
+/// saw the other side's ban or pick only after a restart. The draft and a
+/// veto the reader takes part in (or runs as an organiser) are read every
+/// 5 s, one between two other teams every 30 s.
+pub(in crate::views::tournaments) fn refresh_delay(event: &Tourney) -> Option<std::time::Duration> {
+    if event.status == TourneyStatus::Draft {
+        return Some(TURN_REFRESH);
+    }
+    // Both sides known: a later round's veto exists before anybody can act on it.
+    let mut running = event.matches.iter().filter(|m| {
+        m.team1.is_some() && m.team2.is_some() && has_veto(event, m) && !veto_finished(event, m)
+    });
+    let team = event.viewer.member_team_id.as_deref();
+    let first = running.next()?;
+    let plays = |m: &TourneyMatch| {
+        team.is_some_and(|team| {
+            m.team1.as_deref() == Some(team) || m.team2.as_deref() == Some(team)
+        })
+    };
+    let involved = event.viewer.organiser || plays(first) || running.any(plays);
+    Some(if involved {
+        TURN_REFRESH
+    } else {
+        WATCH_REFRESH
+    })
+}
+
+/// The web's `vetoSettled`: a finished match, or every run it has over.
+fn veto_finished(event: &Tourney, m: &TourneyMatch) -> bool {
+    m.status == MatchStatus::Done || veto_settled(event, m)
+}
+
 pub(super) fn owed(event: &Tourney, m: &TourneyMatch) -> i32 {
     if m.status == MatchStatus::Done {
         return 0;

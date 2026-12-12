@@ -85,13 +85,14 @@ impl ModsView {
             "sim" => Some(ModType::Sim),
             _ => None,
         };
+        (self.category, self.kind) = filters::fold_ui_preset(self.category, self.kind);
         self.ranked = query.ranked;
         self.install_filter = installation;
         self.date_updated = query.date_field_updated;
         self.patch_browsing(
             BrowsingPreferencesPatch {
                 mod_vault_preset: (self.memory != FilterMemory::Never)
-                    .then(|| category.wire().to_owned()),
+                    .then(|| self.category.wire().to_owned()),
                 mod_vault_sort: Some(filters::sort_wire(query.sort_by).to_owned()),
                 ..Default::default()
             },

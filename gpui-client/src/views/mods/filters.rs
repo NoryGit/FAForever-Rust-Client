@@ -53,6 +53,36 @@ impl Category {
             _ => ModSortField::Rating,
         }
     }
+
+    /// The presets drawn as buttons. Not `Ui` any more: the type is a pair of
+    /// quick filters beside the presets, and "Highest rated" with "UI mods"
+    /// ticked is exactly what that preset was. It stays in `ALL` because a
+    /// saved preference or saved search may still name it.
+    pub fn buttons() -> impl Iterator<Item = (Self, &'static str)> {
+        Self::ALL
+            .into_iter()
+            .filter(|(category, _)| *category != Self::Ui)
+    }
+}
+
+/// A preset and type read from a preference or saved search, with the old
+/// "Recommended UI" preset read as what it always was: "Highest rated" with
+/// "UI mods" ticked, so the next preset chosen keeps the type.
+pub(super) fn fold_ui_preset(
+    category: Category,
+    kind: Option<ModType>,
+) -> (Category, Option<ModType>) {
+    match category {
+        Category::Ui => (Category::Rating, Some(ModType::Ui)),
+        _ => (category, kind),
+    }
+}
+
+/// The type quick filters: ticking one narrows the list to it and unticks the
+/// other, unticking it lists every mod again. A mod is one or the other, so
+/// "both" would be the same list as "neither".
+pub(super) fn next_kind(current: Option<ModType>, clicked: ModType) -> Option<ModType> {
+    (current != Some(clicked)).then_some(clicked)
 }
 
 pub(super) const SORTS: [(ModSortField, &str); 4] = [
@@ -405,4 +435,34 @@ pub(super) fn read_remembered(value: &str) -> Option<(ModVaultQuery, Installatio
         _ => Installation::Any,
     };
     Some((query, installation))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::prelude::rust_2021::test;
+
+    #[test]
+    fn type_ticks_narrow_to_one_type_and_untick_to_every_mod() {
+        assert_eq!(next_kind(None, ModType::Ui), Some(ModType::Ui));
+        assert_eq!(
+            next_kind(Some(ModType::Ui), ModType::Sim),
+            Some(ModType::Sim)
+        );
+        assert_eq!(next_kind(Some(ModType::Sim), ModType::Sim), None);
+    }
+
+    #[test]
+    fn the_old_ui_preset_reads_as_highest_rated_with_ui_mods_ticked() {
+        assert!(Category::buttons().all(|(category, _)| category != Category::Ui));
+        assert_eq!(Category::from_wire("ui"), Category::Ui);
+        assert_eq!(
+            fold_ui_preset(Category::Ui, Some(ModType::Sim)),
+            (Category::Rating, Some(ModType::Ui))
+        );
+        assert_eq!(
+            fold_ui_preset(Category::Newest, Some(ModType::Sim)),
+            (Category::Newest, Some(ModType::Sim))
+        );
+    }
 }

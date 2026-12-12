@@ -2,7 +2,7 @@
 mod bracket;
 mod chat;
 mod maps;
-mod matches;
+pub(in crate::views::tournaments) mod matches;
 mod news;
 mod overview;
 mod players;

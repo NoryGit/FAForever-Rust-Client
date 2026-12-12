@@ -6,3 +6,6 @@
 - In the native beta, Leaderboard update times and player card dates are written as in the standard client.
 - In the native beta, failed joins, mod and map operations, Events and Training describe the error in plain words.
 - In the native beta, the player card names the player's country, country flags name their country on hover, and the party invite list shows flags and a Country filter by name.
+- In the native beta, a running map veto shows the other captain's bans and picks without reopening the tournament.
+- In the native beta, lobby ages in the custom games list keep counting up while nothing else changes.
+- In the native beta, a tournament's banner is shown whole in its header instead of cropped to a middle band.

@@ -8,3 +8,5 @@
 - In the native beta, a bounty auction draft says it runs on the tournament website, with a link to it.
 - In the native beta, a team withdrawn from a running Swiss says so in the standings.
 - In the native beta, a failed map or mod upload offers its error details with a Copy button.
+- In the native beta, Settings, Game, "Use FAF Debugger when starting Forged Alliance" starts the game through FAForever's debugger.
+- In the native beta, the mod vault offers "UI mods" and "Simulation mods" as ticks beside the presets.

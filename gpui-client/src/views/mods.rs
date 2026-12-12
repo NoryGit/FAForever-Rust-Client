@@ -148,10 +148,11 @@ impl ModsView {
         query.recommended = category == Category::Featured;
         query.uploader_id = (category == Category::Mine).then_some(player).flatten();
         let installed_kind = match query.mod_type.as_str() {
-            "ui" if category != Category::Ui => Some(ModType::Ui),
+            "ui" => Some(ModType::Ui),
             "sim" => Some(ModType::Sim),
             _ => None,
         };
+        let (category, installed_kind) = filters::fold_ui_preset(category, installed_kind);
         let fields = VaultInputs {
             search: vault::input(window, cx, "mods.view.anyModName", query.search.clone()),
             creator: vault::input(
@@ -633,9 +634,7 @@ impl ModsView {
     fn submit_search(&mut self, cx: &mut Context<Self>) {
         let name = self.fields.search.read(cx).value().trim().to_owned();
         let creator = self.fields.creator.read(cx).value().trim().to_owned();
-        if (self.category == Category::Featured && (!name.is_empty() || !creator.is_empty()))
-            || (self.category == Category::Ui && self.kind == Some(ModType::Sim))
-        {
+        if self.category == Category::Featured && (!name.is_empty() || !creator.is_empty()) {
             self.set_category(Category::All, cx);
         }
         self.apply_search(name, creator, cx);
@@ -658,10 +657,10 @@ impl ModsView {
         } else {
             None
         };
-        let mod_type = match (self.category, self.kind) {
-            (Category::Ui, _) | (_, Some(ModType::Ui)) => "ui".into(),
-            (_, Some(ModType::Sim)) => "sim".into(),
-            _ => String::new(),
+        let mod_type = match self.kind {
+            Some(ModType::Ui) => "ui".into(),
+            Some(ModType::Sim) => "sim".into(),
+            None => String::new(),
         };
         ModVaultQuery {
             search: name,

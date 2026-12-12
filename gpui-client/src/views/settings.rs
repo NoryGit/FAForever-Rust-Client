@@ -220,6 +220,7 @@ impl SettingsView {
             _subscriptions: subs,
         };
         view.sync_side_effects(cx);
+        view.read_debugger_version(cx);
         view
     }
 

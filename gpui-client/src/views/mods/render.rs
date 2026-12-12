@@ -1,8 +1,10 @@
+use crate::checkbox::CheckboxText;
 use crate::menu::AccessibleMenu;
 use std::rc::Rc;
 
 use faf_domain::state::{ReviewKind, ReviewTarget, UploadKind, UploadRequest};
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::{Disableable, Selectable, Sizable, WindowExt};
@@ -185,8 +187,7 @@ impl ModsView {
                 .on_click(cx.listener(|this, _, _, cx| this.submit_search(cx)))
                 .into_any_element(),
         ];
-        let mut secondary: Vec<_> = Category::ALL
-            .into_iter()
+        let mut secondary: Vec<_> = Category::buttons()
             .enumerate()
             .filter(|(_, (category, _))| *category != Category::Mine || self.player.is_some())
             .map(|(index, (category, key))| {
@@ -206,6 +207,28 @@ impl ModsView {
                     .into_any_element()
             })
             .collect();
+        // The type, out of More filters and beside the presets: it is the
+        // filter people set most, and it narrows whichever preset is chosen
+        // rather than replacing it, so it sits right of the divider as a tick,
+        // like the replay search's quick filters. Applied at once.
+        secondary.push(crate::views::maps::vault::divider(cx).into_any_element());
+        for (kind, key) in [
+            (ModType::Ui, "mods.view.uiMods"),
+            (ModType::Sim, "mods.view.simMods"),
+        ] {
+            secondary.push(
+                Checkbox::new(("mods-quick-type", kind as usize))
+                    .search_panel_label(cx, t(key))
+                    .checked(self.kind == Some(kind))
+                    .on_click(cx.listener(move |this, _: &bool, _, cx| {
+                        this.kind = filters::next_kind(this.kind, kind);
+                        let name = this.fields.search.read(cx).value().trim().to_owned();
+                        let creator = this.fields.creator.read(cx).value().trim().to_owned();
+                        this.apply_search(name, creator, cx);
+                    }))
+                    .into_any_element(),
+            );
+        }
         secondary.push(div().flex_1().into_any_element());
         secondary.push(
             vault::button("saved-mod-searches", "replays.search.presets")
@@ -213,8 +236,7 @@ impl ModsView {
                 .on_click(cx.listener(|this, _, window, cx| this.open_saved_searches(window, cx)))
                 .into_any_element(),
         );
-        let hidden = usize::from(self.kind.is_some())
-            + usize::from(self.ranked.is_some())
+        let hidden = usize::from(self.ranked.is_some())
             + usize::from(self.install_filter != Installation::Any)
             + usize::from(
                 !self.fields.rating_min.read(cx).value().is_empty()
@@ -239,21 +261,6 @@ impl ModsView {
         );
         let advanced = if self.advanced {
             vec![
-                vault::field(
-                    "mods.view.type",
-                    choice(
-                        "mods-filter-type",
-                        self.kind,
-                        &TYPE_OPTIONS,
-                        cx,
-                        |this, kind, _, cx| {
-                            this.kind = kind;
-                            cx.notify();
-                        },
-                    ),
-                    cx,
-                )
-                .into_any_element(),
                 vault::field(
                     "mods.view.ranking",
                     choice(
