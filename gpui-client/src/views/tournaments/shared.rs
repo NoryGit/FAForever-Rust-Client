@@ -15,19 +15,7 @@ pub use roster::{entrant_name, player_chip};
 #[allow(unused_imports)]
 pub use roster::{PlayerTable, PlayerTableAction};
 
-/// Ordinary HTTPS suitable for an external link or an image source.
-pub fn https_url(value: &str) -> Option<String> {
-    let url = Url::parse(value.trim()).ok()?;
-    if url.scheme() != "https"
-        || url.host_str().is_none()
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.port().is_some()
-    {
-        return None;
-    }
-    Some(url.into())
-}
+pub use crate::urls::https_link as https_url;
 
 /// A service-owned asset. Keep the resolved URL on the service's origin.
 pub fn asset_url(asset_base: &str, rooted_path: &str) -> Option<String> {

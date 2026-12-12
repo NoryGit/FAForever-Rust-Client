@@ -119,122 +119,8 @@ fn pretty_leaderboard_name(technical_name: &str) -> String {
         .join(" ")
 }
 
-/// One plain sentence for a failure `reason`, in the client's language. The
-/// reason itself belongs in a tooltip, for a bug report.
-pub fn plain_error(reason: &str) -> String {
-    let raw = reason.trim();
-    if raw.is_empty() {
-        return t("errors.cause.unknown");
-    }
-    let lower = raw.to_lowercase();
-    let os_error = |codes: &[u32]| {
-        codes
-            .iter()
-            .any(|code| contains_word(&lower, &format!("os error {code}")))
-    };
-    let any = |needles: &[&str]| needles.iter().any(|needle| lower.contains(needle));
-    let cause = if os_error(&[5, 13, 30])
-        || any(&[
-            "permission denied",
-            "access is denied",
-            "read-only file system",
-        ]) {
-        Some("errors.cause.locked")
-    } else if os_error(&[32, 33, 16]) || any(&["used by another process", "resource busy"]) {
-        Some("errors.cause.inUse")
-    } else if os_error(&[112, 28]) || any(&["no space left", "not enough space on the disk"]) {
-        Some("errors.cause.diskFull")
-    } else if os_error(&[2, 3])
-        || any(&[
-            "cannot find the file",
-            "cannot find the path",
-            "no such file or directory",
-        ])
-    {
-        Some("errors.cause.missing")
-    } else if any(&[
-        "not logged in",
-        "not signed in",
-        "no token",
-        "no access token",
-    ]) {
-        Some("errors.cause.signIn")
-    } else if os_error(&[10060, 110]) || any(&["timed out", "timeout", "time out"]) {
-        Some("errors.cause.timeout")
-    } else if os_error(&[10061, 10065, 11001, 111, 113])
-        || any(&[
-            "error sending request",
-            "connection refused",
-            "connection reset",
-            "dns error",
-            "failed to lookup",
-            "network is unreachable",
-        ])
-    {
-        Some("errors.cause.offline")
-    } else {
-        http_status(&lower).and_then(|status| match status {
-            404 | 410 => Some("errors.cause.notFound"),
-            401 | 403 => Some("errors.cause.refused"),
-            429 => Some("errors.cause.busy"),
-            500.. => Some("errors.cause.server"),
-            _ => None,
-        })
-    };
-    match cause {
-        Some(key) => t(key),
-        None => tidy(raw),
-    }
-}
-
-/// Whether `needle` occurs in `haystack` and is not followed by another digit,
-/// so "os error 2" does not match "os error 21".
-fn contains_word(haystack: &str, needle: &str) -> bool {
-    haystack.match_indices(needle).any(|(index, _)| {
-        !haystack[index + needle.len()..]
-            .chars()
-            .next()
-            .is_some_and(|ch| ch.is_ascii_digit())
-    })
-}
-
-/// The HTTP status in a reason ("status 404", "HTTP 503"), when it carries one.
-fn http_status(lower: &str) -> Option<u16> {
-    for marker in ["status", "http"] {
-        for (index, _) in lower.match_indices(marker) {
-            let rest = &lower[index + marker.len()..];
-            let digits: String = rest
-                .chars()
-                .skip_while(|ch| !ch.is_ascii_digit())
-                .take_while(char::is_ascii_digit)
-                .collect();
-            let gap = rest
-                .find(|ch: char| ch.is_ascii_digit())
-                .unwrap_or(usize::MAX);
-            if gap <= 4 && digits.len() == 3 {
-                if let Ok(status) = digits.parse::<u16>() {
-                    if (100..600).contains(&status) {
-                        return Some(status);
-                    }
-                }
-            }
-        }
-    }
-    None
-}
-
-/// A capital at the start and a full stop at the end.
-fn tidy(reason: &str) -> String {
-    let mut chars = reason.chars();
-    let Some(first) = chars.next() else {
-        return String::new();
-    };
-    let mut sentence: String = first.to_uppercase().chain(chars).collect();
-    if !sentence.ends_with(['.', '!', '?']) {
-        sentence.push('.');
-    }
-    sentence
-}
+pub use super::names::division_label;
+pub use crate::errors::plain_error;
 
 #[cfg(test)]
 mod tests {
@@ -259,19 +145,6 @@ mod tests {
         assert_eq!(leaderboard_label("ladder_1v1"), "1v1");
         assert_eq!(leaderboard_label("tmm_4v4_fullShare"), "4v4 Full Share");
         assert_eq!(leaderboard_label("tmm_2v2"), "2v2");
-    }
-
-    #[test]
-    fn says_errors_plainly() {
-        let _guard = crate::i18n::lock_language();
-        crate::i18n::set_language("en");
-        assert_eq!(
-            plain_error("error sending request for url (https://api.example)"),
-            t("errors.cause.offline")
-        );
-        assert_eq!(plain_error("HTTP status 404"), t("errors.cause.notFound"));
-        assert_eq!(plain_error("os error 21"), "Os error 21.");
-        assert_eq!(plain_error("bad thing"), "Bad thing.");
     }
 
     #[test]

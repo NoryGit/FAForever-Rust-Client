@@ -5,10 +5,10 @@
 
 mod manage;
 
+use crate::urls::https_link as https_url;
 use faf_domain::state::{ClanMember, PlayerCardCommand, PlayerCardProfile};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{IconName, Sizable};
-use gpui_kit::http_client::Url;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
@@ -52,16 +52,6 @@ fn newest_of(members: &[ClanMember]) -> Option<&ClanMember> {
 /// The same name, ignoring case, as the web client's base-sensitivity compare.
 fn same_name(left: &str, right: &str) -> bool {
     left.to_lowercase() == right.to_lowercase()
-}
-
-/// An ordinary HTTPS address without credentials or a port, or nothing.
-fn https_url(value: &str) -> Option<String> {
-    let url = Url::parse(value.trim()).ok()?;
-    (url.scheme() == "https"
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port().is_none())
-    .then(|| url.into())
 }
 
 pub(super) fn render(

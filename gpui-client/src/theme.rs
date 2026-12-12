@@ -842,6 +842,18 @@ pub fn tokens(cx: &App) -> &Tokens {
     cx.global::<Tokens>()
 }
 
+/// The `tokens.css` colour (without `--color-`) of a faction number as the
+/// services send it: 1 UEF, 2 Aeon, 3 Cybran, 4 Seraphim, anything else muted.
+pub fn faction_color_token(faction: impl Into<i32>) -> &'static str {
+    match faction.into() {
+        1 => "faction-uef",
+        2 => "faction-aeon",
+        3 => "faction-cybran",
+        4 => "faction-seraphim",
+        _ => "muted",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // Not `super::*`: GPUI's glob export includes a `test` macro that would

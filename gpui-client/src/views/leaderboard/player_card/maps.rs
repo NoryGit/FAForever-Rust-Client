@@ -633,13 +633,7 @@ fn preview_url(folder: &str) -> Option<String> {
     Some(url.into())
 }
 
-fn secure_url(raw: &str) -> Option<String> {
-    let mut url = Url::parse(raw.trim()).ok()?;
-    if url.scheme() == "http" {
-        url.set_scheme("https").ok()?;
-    }
-    (url.scheme() == "https").then(|| url.into())
-}
+use crate::urls::upgraded_https as secure_url;
 
 /// Where a map's small picture may be, best first. `map` is a folder when
 /// `by_folder` (the results list, which prefers the preview service's clean

@@ -14,6 +14,7 @@ mod controls;
 mod core;
 mod datetime;
 mod diagnostics;
+mod errors;
 mod exit;
 mod file_picker;
 mod flags;
@@ -32,6 +33,7 @@ mod text_scale;
 mod theme;
 mod tray;
 mod updates;
+mod urls;
 mod views;
 mod window_state;
 

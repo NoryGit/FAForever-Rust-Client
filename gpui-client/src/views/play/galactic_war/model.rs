@@ -42,16 +42,7 @@ pub(super) fn faction_number(name: &str) -> u8 {
     }
 }
 
-/// Token name in `tokens.css` (without `--color-`) for a faction number.
-pub(super) fn faction_color_token(faction: u8) -> &'static str {
-    match faction {
-        1 => "faction-uef",
-        2 => "faction-aeon",
-        3 => "faction-cybran",
-        4 => "faction-seraphim",
-        _ => "muted",
-    }
-}
+pub(super) use crate::theme::faction_color_token;
 
 /// Translated full Galactic War faction name, falling back to the gateway's own
 /// text when the faction is unknown.
@@ -193,20 +184,8 @@ fn parse_gateway_timestamp(raw: &str) -> Option<i64> {
         return None;
     }
 
-    let days = days_from_civil(year, month, day);
+    let days = crate::datetime::days_from_civil(year, month, day);
     Some(days * 86_400 + hour * 3600 + minute * 60 + second - tz_offset_secs)
-}
-
-/// Howard Hinnant's civil-to-days algorithm (days since 1970-01-01).
-fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
-    let y = year - i64::from(month <= 2);
-    let era = y.div_euclid(400);
-    let yoe = (y - era * 400) as u64;
-    let m = u64::from(month);
-    let d = u64::from(day);
-    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe as i64 - 719_468
 }
 
 #[derive(Debug, Clone, Copy)]

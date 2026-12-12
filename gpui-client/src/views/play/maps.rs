@@ -797,13 +797,7 @@ fn preview_url(folder: &str, large: bool) -> Option<String> {
     Some(url.into())
 }
 
-fn secure_url(raw: &str) -> Option<String> {
-    let mut url = Url::parse(raw.trim()).ok()?;
-    if url.scheme() == "http" {
-        url.set_scheme("https").ok()?;
-    }
-    (url.scheme() == "https").then(|| url.into())
-}
+use crate::urls::upgraded_https as secure_url;
 
 struct StockPreview;
 

@@ -14,7 +14,6 @@ use faf_domain::state::{
     Game, JoinState, MatchmakerQueue, MatchmakingState, PartyMember, PartyState, Player,
     PlayerLobbyRating, PlayerProfile, RatingRange, SocialState,
 };
-use gpui_kit::http_client::Url;
 use gpui_kit::{Image, ImageFormat};
 
 use crate::i18n::{t, t_args};
@@ -203,20 +202,10 @@ pub(super) fn parse_rfc3339_ms(input: &str) -> Option<i64> {
         return None;
     };
 
-    let days = days_from_civil(year, month, day);
+    // Both are range-checked above.
+    let days = crate::datetime::days_from_civil(year, month as u32, day as u32);
     let secs = days * 86_400 + hour * 3_600 + minute * 60 + second - tz_offset_secs;
     Some(secs * 1000 + millis)
-}
-
-/// Howard Hinnant's civil-to-days algorithm (days since 1970-01-01).
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let y = year - if month <= 2 { 1 } else { 0 };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let m = month + if month > 2 { -3 } else { 9 };
-    let doy = (153 * m + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
 }
 
 fn rating_key(value: &str) -> String {
@@ -284,35 +273,7 @@ pub(super) fn placement_for_queue<'a>(
         .find(|placement| rating_key(&placement.technical_name) == key)
 }
 
-pub(super) fn division_label(division: &str) -> String {
-    let key = division.trim().to_ascii_lowercase();
-    if key.is_empty() {
-        return t("leagues.division.none");
-    }
-    let catalog_key = match key.as_str() {
-        "bronze" => Some("leagues.division.bronze"),
-        "silver" => Some("leagues.division.silver"),
-        "gold" => Some("leagues.division.gold"),
-        "diamond" => Some("leagues.division.diamond"),
-        "master" => Some("leagues.division.master"),
-        "grandmaster" => Some("leagues.division.grandmaster"),
-        _ => None,
-    };
-    if let Some(catalog_key) = catalog_key {
-        return t(catalog_key);
-    }
-    key.split(['_', '-'])
-        .filter(|part| !part.is_empty())
-        .map(|part| {
-            let mut chars = part.chars();
-            match chars.next() {
-                Some(first) => format!("{}{}", first.to_ascii_uppercase(), chars.as_str()),
-                None => String::new(),
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
+pub(super) use crate::views::leaderboard::format::division_label;
 
 pub(super) fn placement_label(placement: Option<&PlayerLeaguePlacement>) -> Option<String> {
     let placement = placement?;
@@ -661,15 +622,7 @@ pub(super) fn faction_label_from_name(name: &str) -> String {
         .unwrap_or_else(|| name.to_owned())
 }
 
-pub(super) fn faction_color_token(id: u8) -> &'static str {
-    match id {
-        1 => "faction-uef",
-        2 => "faction-aeon",
-        3 => "faction-cybran",
-        4 => "faction-seraphim",
-        _ => "muted",
-    }
-}
+pub(super) use crate::theme::faction_color_token;
 
 pub(super) fn order_faction_names(names: &[String]) -> Vec<String> {
     let rank = |name: &str| {
@@ -1120,13 +1073,7 @@ pub(super) fn unlisted_division_image() -> Arc<Image> {
     .clone()
 }
 
-pub(super) fn secure_image_url(raw: &str) -> Option<String> {
-    let mut url = Url::parse(raw.trim()).ok()?;
-    if url.scheme() == "http" {
-        url.set_scheme("https").ok()?;
-    }
-    (url.scheme() == "https").then(|| url.into())
-}
+pub(super) use crate::urls::upgraded_https as secure_image_url;
 
 #[cfg(test)]
 mod tests {
