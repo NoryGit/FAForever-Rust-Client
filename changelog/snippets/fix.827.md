@@ -1,0 +1,2 @@
+- In the native beta, the map pool brackets and the tournament sections can be chosen with the arrow keys.
+- Error messages in the native beta read the same in every window and show only a file's name, not its whole path.
