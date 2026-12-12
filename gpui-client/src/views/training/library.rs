@@ -390,17 +390,10 @@ impl TrainingView {
                             })
                             .on_key_down(cx.listener(
                                 move |this, event: &KeyDownEvent, window, cx| {
-                                    if event.keystroke.modifiers.modified() {
+                                    let Some(next) =
+                                        crate::tab_keys::tab_key_target(event, index, kinds.len())
+                                    else {
                                         return;
-                                    }
-                                    let last = kinds.len() - 1;
-                                    let next = match event.keystroke.key.as_str() {
-                                        "left" => (index + last) % kinds.len(),
-                                        "right" => (index + 1) % kinds.len(),
-                                        "home" => 0,
-                                        "end" => last,
-                                        "enter" | "space" => index,
-                                        _ => return,
                                     };
                                     focus_all[next].focus(window, cx);
                                     let mut query = this.effective_query(cx);

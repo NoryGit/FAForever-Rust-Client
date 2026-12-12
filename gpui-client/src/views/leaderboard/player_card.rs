@@ -945,16 +945,9 @@ impl PlayerCard {
                     .cursor_pointer()
                     .on_click(cx.listener(move |card, _, _, cx| card.select_tab(tab, cx)))
                     .on_key_down(cx.listener(move |card, event: &KeyDownEvent, window, cx| {
-                        if event.keystroke.modifiers.modified() {
+                        let Some(next) = crate::tab_keys::tab_key_target(event, index, TABS.len())
+                        else {
                             return;
-                        }
-                        let next = match event.keystroke.key.as_str() {
-                            "left" => (index + TABS.len() - 1) % TABS.len(),
-                            "right" => (index + 1) % TABS.len(),
-                            "home" => 0,
-                            "end" => TABS.len() - 1,
-                            "enter" | "space" => index,
-                            _ => return,
                         };
                         next_focus[next].focus(window, cx);
                         card.select_tab(TABS[next].0, cx);

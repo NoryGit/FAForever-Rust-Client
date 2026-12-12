@@ -386,16 +386,9 @@ impl TournamentsView {
                         let _ = weak.update(cx, |this, cx| this.open_page(a11y.clone(), cx));
                     })
                     .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                        if event.keystroke.modifiers.modified() {
+                        let Some(next) = crate::tab_keys::tab_key_target(event, index, pages.len())
+                        else {
                             return;
-                        }
-                        let next = match event.keystroke.key.as_str() {
-                            "left" => (index + pages.len() - 1) % pages.len(),
-                            "right" => (index + 1) % pages.len(),
-                            "home" => 0,
-                            "end" => pages.len() - 1,
-                            "enter" | "space" => index,
-                            _ => return,
                         };
                         focus_all[next].focus(window, cx);
                         this.open_page(pages[next].0.clone(), cx);

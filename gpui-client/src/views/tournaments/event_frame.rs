@@ -98,6 +98,9 @@ pub(super) struct EventFrame {
     scroll: ScrollHandle,
     share_copied: bool,
     detail_ui: OnceCell<Entity<sections::DetailUi>>,
+    /// One focus per section tab, by `Section as usize`, so the arrow keys
+    /// can move between the visible ones.
+    section_focus: OnceCell<[FocusHandle; Section::ALL.len()]>,
 }
 
 #[derive(Clone, Copy)]
@@ -122,6 +125,7 @@ impl EventFrame {
             scroll: ScrollHandle::new(),
             share_copied: false,
             detail_ui: OnceCell::new(),
+            section_focus: OnceCell::new(),
         }
     }
 
@@ -215,7 +219,7 @@ impl EventFrame {
             }
         });
         let has_frame = frame.is_some();
-        let body = frame.map(|frame| {
+        let body = frame.map(|mut frame| {
             let ui = self.detail_ui.get_or_init(|| {
                 let owner = cx.weak_entity();
                 let id = frame.id.clone();
@@ -230,6 +234,10 @@ impl EventFrame {
                 narrow_rules: layout.narrow_rules,
                 colors: &colors,
             };
+            frame.section_focus = self
+                .section_focus
+                .get_or_init(|| std::array::from_fn(|_| cx.focus_handle()))
+                .to_vec();
             frame.render(
                 base,
                 section,
@@ -294,6 +302,9 @@ impl FrameDetail {
 }
 
 pub(super) struct Frame {
+    /// The event frame's section tab focus, by `Section as usize`; set
+    /// just before drawing.
+    section_focus: Vec<FocusHandle>,
     id: String,
     name: String,
     banner: Option<String>,
@@ -428,6 +439,7 @@ impl Frame {
             team_count,
             streams: event.streams.clone(),
             sections: visible_sections(state, event, organiser),
+            section_focus: Vec::new(),
             chat_ping: organiser && event.chat_ping_count > 0,
             entry,
             logged_in: event.viewer.logged_in,
@@ -941,56 +953,69 @@ impl Frame {
             .gap(colors.space(1))
             .border_b_1()
             .border_color(colors.border)
-            .children(self.sections.iter().map(|(section, badge)| {
-                let section = *section;
-                let key = section.label(self.rounds);
-                let label = t(key);
-                let ping = section == Section::Chat && self.chat_ping;
-                let selected = section == active;
-                let weak = cx.weak_entity();
-                section_tab(key, selected, colors)
-                    .px(px(13.))
-                    .role(Role::Tab)
-                    .aria_selected(selected)
-                    .focusable()
-                    .tab_stop(true)
-                    .when(ping, |tab| {
-                        tab.tooltip(|window, cx| {
-                            gpui_kit::component::tooltip::Tooltip::new(t(
-                                "tournaments.chat.pingsTitle",
+            .children(
+                self.sections
+                    .iter()
+                    .enumerate()
+                    .map(|(index, (section, badge))| {
+                        let section = *section;
+                        let visible: Vec<Section> = self.sections.iter().map(|(s, _)| *s).collect();
+                        let handles = self.section_focus.clone();
+                        let key = section.label(self.rounds);
+                        let label = t(key);
+                        let ping = section == Section::Chat && self.chat_ping;
+                        let selected = section == active;
+                        let weak = cx.weak_entity();
+                        section_tab(key, selected, colors)
+                            .px(px(13.))
+                            .role(Role::Tab)
+                            .aria_selected(selected)
+                            .track_focus(
+                                &self.section_focus[section as usize]
+                                    .clone()
+                                    .tab_stop(selected),
+                            )
+                            .when(ping, |tab| {
+                                tab.tooltip(|window, cx| {
+                                    gpui_kit::component::tooltip::Tooltip::new(t(
+                                        "tournaments.chat.pingsTitle",
+                                    ))
+                                    .build(window, cx)
+                                })
+                            })
+                            .aria_label(badge.as_ref().map_or(label.clone(), |(count, _)| {
+                                if ping {
+                                    format!("{label}, {} {count}", t("tournaments.chat.pingsTitle"))
+                                } else {
+                                    format!("{label} {count}")
+                                }
+                            }))
+                            .child(label)
+                            .children(badge.as_ref().map(|(count, attention)| {
+                                count_chip(count.clone(), *attention, colors)
+                            }))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.open_section(section, cx);
+                            }))
+                            .on_key_down(cx.listener(
+                                move |this, event: &KeyDownEvent, window, cx| {
+                                    let Some(next) = crate::tab_keys::tab_key_target(
+                                        event,
+                                        index,
+                                        visible.len(),
+                                    ) else {
+                                        return;
+                                    };
+                                    handles[visible[next] as usize].focus(window, cx);
+                                    this.open_section(visible[next], cx);
+                                    cx.stop_propagation();
+                                },
                             ))
-                            .build(window, cx)
-                        })
-                    })
-                    .aria_label(badge.as_ref().map_or(label.clone(), |(count, _)| {
-                        if ping {
-                            format!("{label}, {} {count}", t("tournaments.chat.pingsTitle"))
-                        } else {
-                            format!("{label} {count}")
-                        }
-                    }))
-                    .child(label)
-                    .children(
-                        badge.as_ref().map(|(count, attention)| {
-                            count_chip(count.clone(), *attention, colors)
-                        }),
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.open_section(section, cx);
-                    }))
-                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
-                        if !event.is_held
-                            && !event.keystroke.modifiers.modified()
-                            && matches!(event.keystroke.key.as_str(), "enter" | "space")
-                        {
-                            this.open_section(section, cx);
-                            cx.stop_propagation();
-                        }
-                    }))
-                    .on_a11y_action(AccessibleAction::Click, move |_, _, cx| {
-                        let _ = weak.update(cx, |this, cx| this.open_section(section, cx));
-                    })
-            }))
+                            .on_a11y_action(AccessibleAction::Click, move |_, _, cx| {
+                                let _ = weak.update(cx, |this, cx| this.open_section(section, cx));
+                            })
+                    }),
+            )
     }
 
     fn publish_banner(

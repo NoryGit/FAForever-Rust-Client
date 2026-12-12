@@ -320,16 +320,10 @@ impl LeaderboardView {
                             })
                             .on_key_down(cx.listener(
                                 move |this, event: &KeyDownEvent, window, cx| {
-                                    if event.keystroke.modifiers.modified() || count == 0 {
+                                    let Some(next) =
+                                        crate::tab_keys::tab_key_target(event, index, count)
+                                    else {
                                         return;
-                                    }
-                                    let next = match event.keystroke.key.as_str() {
-                                        "left" => (index + count - 1) % count,
-                                        "right" => (index + 1) % count,
-                                        "home" => 0,
-                                        "end" => count - 1,
-                                        "enter" | "space" => index,
-                                        _ => return,
                                     };
                                     if let Some(focus) = next_focus.get(next) {
                                         focus.focus(window, cx);

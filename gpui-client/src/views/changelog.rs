@@ -181,16 +181,10 @@ impl ChangelogView {
                             .dispatch(NavCommand::SelectChangelogSection { section });
                     })
                     .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                        if event.keystroke.modifiers.modified() {
+                        let Some(next) =
+                            crate::tab_keys::tab_key_target(event, index, SECTIONS.len())
+                        else {
                             return;
-                        }
-                        let next = match event.keystroke.key.as_str() {
-                            "left" => (index + SECTIONS.len() - 1) % SECTIONS.len(),
-                            "right" => (index + 1) % SECTIONS.len(),
-                            "home" => 0,
-                            "end" => SECTIONS.len() - 1,
-                            "enter" | "space" => index,
-                            _ => return,
                         };
                         handles[next].focus(window, cx);
                         this.select(SECTIONS[next].0, cx);

@@ -799,15 +799,10 @@ impl ReportingModal {
                             }))
                             .on_key_down(cx.listener(
                                 move |this, event: &KeyDownEvent, window, cx| {
-                                    if event.keystroke.modifiers.modified() {
+                                    let Some(target) =
+                                        crate::tab_keys::tab_key_target(event, index, 2)
+                                    else {
                                         return;
-                                    }
-                                    let target = match event.keystroke.key.as_str() {
-                                        "left" | "right" => 1 - index,
-                                        "home" => 0,
-                                        "end" => 1,
-                                        "enter" | "space" => index,
-                                        _ => return,
                                     };
                                     this.view = if target == 0 {
                                         ReportTab::New

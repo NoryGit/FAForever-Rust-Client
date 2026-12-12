@@ -213,6 +213,8 @@ struct MapPoolDialog {
     status: MapListStatus,
     vetoes: Vec<PlayerVeto>,
     active_pool_id: Option<i32>,
+    /// One focus per bracket tab, grown as brackets arrive.
+    bracket_focus: Vec<FocusHandle>,
     vetoing: bool,
     maps: MapIndex,
     art: PreviewCache,
@@ -250,6 +252,7 @@ impl MapPoolDialog {
             status: MapListStatus::Idle,
             vetoes: Vec::new(),
             active_pool_id: None,
+            bracket_focus: Vec::new(),
             vetoing: false,
             maps: MapIndex::default(),
             art: PreviewCache::default(),
@@ -532,6 +535,11 @@ impl Render for MapPoolDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = tokens(cx).clone();
         let active_pool = self.active_pool().cloned();
+        while self.bracket_focus.len() < self.pools.len() {
+            self.bracket_focus.push(cx.focus_handle());
+        }
+        let bracket_focus = self.bracket_focus.clone();
+        let bracket_ids: Vec<i32> = self.pools.iter().map(|pool| pool.id).collect();
         let layout = pool_grid(
             active_pool.as_ref().map_or(0, |pool| pool.maps.len()),
             window,
@@ -797,14 +805,42 @@ impl Render for MapPoolDialog {
                         .gap(colors.space(1))
                         .border_b_1()
                         .border_color(colors.border)
-                        .children(self.pools.iter().map(|pool| {
+                        .children(self.pools.iter().enumerate().map(|(index, pool)| {
                             let id = pool.id;
                             let active = active_pool.as_ref().is_some_and(|p| p.id == id);
                             let label = bracket_title(pool);
+                            let focus = bracket_focus[index].clone().tab_stop(active);
+                            let next_focus = bracket_focus.clone();
+                            let ids = bracket_ids.clone();
+                            let weak = cx.weak_entity();
                             div()
                                 .id(("pool-bracket", id as usize))
                                 .role(Role::Tab)
+                                .aria_label(label.clone())
                                 .aria_selected(active)
+                                .track_focus(&focus)
+                                .focus_visible(|style| style.bg(colors.surface_hover))
+                                .on_key_down(cx.listener(
+                                    move |this, event: &KeyDownEvent, window, cx| {
+                                        let Some(next) = crate::tab_keys::tab_key_target(
+                                            event,
+                                            index,
+                                            ids.len(),
+                                        ) else {
+                                            return;
+                                        };
+                                        next_focus[next].focus(window, cx);
+                                        this.active_pool_id = Some(ids[next]);
+                                        cx.notify();
+                                        cx.stop_propagation();
+                                    },
+                                ))
+                                .on_a11y_action(AccessibleAction::Click, move |_, _, cx| {
+                                    let _ = weak.update(cx, |this, cx| {
+                                        this.active_pool_id = Some(id);
+                                        cx.notify();
+                                    });
+                                })
                                 .px(colors.space(3))
                                 .py(colors.space(1))
                                 .border_b_2()

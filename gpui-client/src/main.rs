@@ -29,6 +29,7 @@ mod register;
 mod reporting;
 mod shell;
 mod status_bar;
+mod tab_keys;
 mod text_scale;
 mod theme;
 mod tray;

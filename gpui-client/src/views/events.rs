@@ -481,16 +481,9 @@ impl EventsView {
                         core.read(cx).dispatch(EventsCommand::SetView { view });
                     })
                     .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                        if event.keystroke.modifiers.modified() {
+                        let Some(next) = crate::tab_keys::tab_key_target(event, index, VIEWS.len())
+                        else {
                             return;
-                        }
-                        let next = match event.keystroke.key.as_str() {
-                            "left" => (index + VIEWS.len() - 1) % VIEWS.len(),
-                            "right" => (index + 1) % VIEWS.len(),
-                            "home" => 0,
-                            "end" => VIEWS.len() - 1,
-                            "enter" | "space" => index,
-                            _ => return,
                         };
                         focus_all[next].focus(window, cx);
                         this.set_view(VIEWS[next].0, cx);
