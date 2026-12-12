@@ -374,6 +374,23 @@ mod tests {
     }
 
     #[test]
+    fn held_changes_collect_until_taken_once() {
+        let mut held = HeldChanges::default();
+        assert!(held.take().is_none());
+        held.hold(&StateChanged([Slice::Lobby].into()));
+        held.hold(&StateChanged([Slice::Settings].into()));
+        assert!(held.touches(Slice::Lobby));
+        assert!(!held.touches(Slice::Maps));
+        let taken = held.take().expect("held changes");
+        assert!(taken.touches(Slice::Lobby) && taken.touches(Slice::Settings));
+        assert!(!held.touches(Slice::Lobby));
+        assert!(held.take().is_none());
+        // A full refresh counts as a change to every slice.
+        held.hold(&StateChanged([Slice::All].into()));
+        assert!(held.touches(Slice::Maps));
+    }
+
+    #[test]
     #[ignore = "opens a desktop window for manual checks with in-memory services"]
     fn offline_native_smoke() {
         gpui_kit::application()

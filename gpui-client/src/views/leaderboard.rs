@@ -29,7 +29,7 @@ use gpui_kit::component::{Disableable, Icon, IconName, Selectable, Sizable, Wind
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use crate::core::{Core, Slice, StateChanged};
+use crate::core::{Core, HeldChanges, Slice, StateChanged};
 use crate::i18n::{t, t_args, t_count, t_plural};
 use crate::tab_keys::tab_key_target;
 use crate::theme::tokens;
@@ -78,7 +78,7 @@ pub struct LeaderboardView {
     copied: Option<i32>,
     copy_reset: Option<Task<()>>,
     active: bool,
-    dirty_slices: std::collections::BTreeSet<Slice>,
+    held: HeldChanges,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -108,7 +108,7 @@ impl LeaderboardView {
             copied: None,
             copy_reset: None,
             active: true,
-            dirty_slices: std::collections::BTreeSet::new(),
+            held: HeldChanges::default(),
             _subscriptions: subscriptions,
         };
         // The service ignores this once the catalogue is loaded or loading.
@@ -169,25 +169,15 @@ impl LeaderboardView {
                 .read(|state| state.nav.active_tab == faf_domain::state::Tab::Leaderboard);
         }
         if !self.active {
-            for slice in [
-                Slice::Leaderboard,
-                Slice::Settings,
-                Slice::Social,
-                Slice::Auth,
-            ] {
-                if event.touches(slice) {
-                    self.dirty_slices.insert(slice);
-                }
-            }
+            self.held.hold(event);
             return;
         }
         let became_active = !was_active && self.active;
-        if became_active && !self.dirty_slices.is_empty() {
-            leaderboard |= self.dirty_slices.contains(&Slice::Leaderboard);
-            settings |= self.dirty_slices.contains(&Slice::Settings);
-            social |= self.dirty_slices.contains(&Slice::Social);
-            auth |= self.dirty_slices.contains(&Slice::Auth);
-            self.dirty_slices.clear();
+        if let Some(held) = became_active.then(|| self.held.take()).flatten() {
+            leaderboard |= held.touches(Slice::Leaderboard);
+            settings |= held.touches(Slice::Settings);
+            social |= held.touches(Slice::Social);
+            auth |= held.touches(Slice::Auth);
         }
         if !(became_active || leaderboard || settings || social || auth) {
             return;

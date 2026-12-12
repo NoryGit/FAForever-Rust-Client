@@ -25,7 +25,7 @@ use gpui_kit::component::{Disableable, Selectable, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use crate::core::{Core, Slice, StateChanged};
+use crate::core::{Core, HeldChanges, Slice, StateChanged};
 use crate::i18n::{t, t_args};
 use crate::tab_keys::tab_key_target;
 use crate::theme::{tokens, Tokens};
@@ -89,7 +89,7 @@ pub struct PlayView {
     host_filters: Option<host::HostFilters>,
     pending_host_map: Option<String>,
     tab_visible: bool,
-    dirty_slices: std::collections::BTreeSet<Slice>,
+    held: HeldChanges,
     matchmaker: Option<Entity<matchmaker::MatchmakerView>>,
     coop: Option<Entity<coop::CoopView>>,
     galactic_war: Option<Entity<galactic_war::GalacticWarView>>,
@@ -168,7 +168,7 @@ impl PlayView {
             host_filters: None,
             pending_host_map: None,
             tab_visible: true,
-            dirty_slices: std::collections::BTreeSet::new(),
+            held: HeldChanges::default(),
             matchmaker: None,
             coop: None,
             galactic_war: None,
@@ -222,21 +222,7 @@ impl PlayView {
         }
 
         if !self.tab_visible {
-            for slice in [
-                Slice::Lobby,
-                Slice::Maps,
-                Slice::Mods,
-                Slice::Social,
-                Slice::Auth,
-                Slice::Settings,
-                Slice::GalacticWar,
-                Slice::MapGenerator,
-                Slice::Install,
-            ] {
-                if event.touches(slice) {
-                    self.dirty_slices.insert(slice);
-                }
-            }
+            self.held.hold(event);
             if was_visible {
                 self.sync_child_visibility(cx);
             }
@@ -261,17 +247,15 @@ impl PlayView {
 
         // Flush slices deferred while the Play tab was hidden.
         let became_visible = !was_visible && self.tab_visible;
-        if became_visible && !self.dirty_slices.is_empty() {
-            lobby |= self.dirty_slices.contains(&Slice::Lobby);
-            maps |= self.dirty_slices.contains(&Slice::Maps);
-            mods |= self.dirty_slices.contains(&Slice::Mods);
-            social |= self.dirty_slices.contains(&Slice::Social);
-            auth |= self.dirty_slices.contains(&Slice::Auth);
-            settings |= self.dirty_slices.contains(&Slice::Settings);
-            galactic |= self.dirty_slices.contains(&Slice::GalacticWar);
-            preview |= self.dirty_slices.contains(&Slice::MapGenerator)
-                || self.dirty_slices.contains(&Slice::Install);
-            self.dirty_slices.clear();
+        if let Some(held) = became_visible.then(|| self.held.take()).flatten() {
+            lobby |= held.touches(Slice::Lobby);
+            maps |= held.touches(Slice::Maps);
+            mods |= held.touches(Slice::Mods);
+            social |= held.touches(Slice::Social);
+            auth |= held.touches(Slice::Auth);
+            settings |= held.touches(Slice::Settings);
+            galactic |= held.touches(Slice::GalacticWar);
+            preview |= held.touches(Slice::MapGenerator) || held.touches(Slice::Install);
         }
         if !(became_visible
             || lobby
