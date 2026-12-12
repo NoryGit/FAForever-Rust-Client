@@ -5,6 +5,7 @@
 
 mod names;
 
+use gpui_kit::SharedString;
 use names::{COUNTRY_NAMES, COUNTRY_ORDER};
 
 /// The table's languages, in its column order.
@@ -18,9 +19,13 @@ pub fn country_name(country: &str) -> Option<&'static str> {
 }
 
 /// What to call a country beside or over its flag: its name where there is
-/// one, and otherwise the bare code.
-pub fn country_label(country: &str) -> String {
-    country_name(country).map_or_else(|| country.trim().to_uppercase(), str::to_owned)
+/// one, and otherwise the bare code. A known country borrows its name from the
+/// table rather than copying it.
+pub fn country_label(country: &str) -> SharedString {
+    match country_name(country) {
+        Some(name) => SharedString::new_static(name),
+        None => country.trim().to_uppercase().into(),
+    }
 }
 
 /// Sort country codes by their names in the interface language, as the web's
@@ -44,17 +49,19 @@ fn column(language: &str) -> usize {
         .unwrap_or(0)
 }
 
-/// The code's row in the table.
+/// The code's row in the table, found without allocating: flags are drawn by
+/// the hundred. `A1` and `A2` (GeoIP's proxy and satellite) contain a digit,
+/// so they never match.
 fn row(country: &str) -> Option<usize> {
-    let code = country.trim().to_ascii_uppercase();
-    if code.len() != 2 || !code.bytes().all(|b| b.is_ascii_uppercase()) {
+    let [first, second] = *country.trim().as_bytes() else {
+        return None;
+    };
+    if !first.is_ascii_alphabetic() || !second.is_ascii_alphabetic() {
         return None;
     }
-    if code == "A1" || code == "A2" {
-        return None;
-    }
+    let code = [first.to_ascii_uppercase(), second.to_ascii_uppercase()];
     COUNTRY_NAMES
-        .binary_search_by(|(known, _)| (*known).cmp(code.as_str()))
+        .binary_search_by(|(known, _)| known.as_bytes().cmp(&code[..]))
         .ok()
 }
 

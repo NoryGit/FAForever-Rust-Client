@@ -1708,6 +1708,7 @@ dependencies = [
  "phf 0.11.3",
  "phf_codegen",
  "raw-window-handle",
+ "regex",
  "reqwest",
  "serde_json",
  "time",

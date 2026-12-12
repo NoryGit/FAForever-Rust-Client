@@ -5,6 +5,10 @@
 //! one plain sentence in the client's language. Callers keep the raw reason
 //! for a tooltip, so a bug report can still quote it.
 
+use std::sync::LazyLock;
+
+use regex::Regex;
+
 use crate::i18n::t;
 
 /// Turn an OS or HTTP failure reason into one plain sentence in the active
@@ -117,21 +121,36 @@ fn extract_http_status(lower: &str) -> Option<u16> {
     None
 }
 
-/// Capitalise an unrecognised reason, shorten absolute file paths to their
-/// basename (leaving web addresses intact), turn `snake_case` codes into words,
-/// and ensure a terminal stop.
+/// A web address, kept whole: cut like a file path it would lose its host.
+/// The web's `WEB_ADDRESS`.
+static WEB_ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)(?-u:\b)[a-z][a-z\d+.-]*://[^\s"'<>]+"#).expect("web address pattern")
+});
+
+/// An absolute Windows or POSIX path, either slash, parts with spaces
+/// included; the last part is captured. The web's `tidyWords`.
+static ABSOLUTE_PATH: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?:[A-Za-z]:)?[\\/](?:[^\\/:*?"<>|\r\n]+[\\/])+([^\\/:*?"<>|\r\n]+)"#)
+        .expect("path pattern")
+});
+
+/// A `snake_case` code. The web's `tidyWords`.
+static SNAKE_CASE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?-u:\b)([a-z]+(?:_[a-z]+)+)(?-u:\b)").expect("snake case pattern")
+});
+
+/// Capitalise an unrecognised reason, cut absolute file paths to their last
+/// part (leaving web addresses whole), spell out `snake_case` codes and end
+/// with a full stop. The web's `tidy`.
 fn tidy_reason(reason: &str) -> String {
     let mut out = String::with_capacity(reason.len());
-    for token in reason.split_inclusive(char::is_whitespace) {
-        let trimmed = token.trim_end();
-        let ws = &token[trimmed.len()..];
-        if trimmed.contains("://") {
-            out.push_str(trimmed);
-        } else {
-            out.push_str(&tidy_token(trimmed));
-        }
-        out.push_str(ws);
+    let mut last = 0;
+    for address in WEB_ADDRESS.find_iter(reason) {
+        out.push_str(&tidy_words(&reason[last..address.start()]));
+        out.push_str(address.as_str());
+        last = address.end();
     }
+    out.push_str(&tidy_words(&reason[last..]));
     let trimmed = out.trim();
     let mut chars = trimmed.chars();
     let sentence = match chars.next() {
@@ -145,40 +164,11 @@ fn tidy_reason(reason: &str) -> String {
     }
 }
 
-fn tidy_token(token: &str) -> String {
-    // Strip an absolute Windows or POSIX path prefix while keeping trailing punctuation.
-    let (body, punct) = split_trailing_punct(token);
-    let shortened = if (body.contains('\\') || body.starts_with('/'))
-        && !body.contains("://")
-        && body
-            .rsplit(['/', '\\'])
-            .next()
-            .is_some_and(|s| !s.is_empty())
-    {
-        body.rsplit(['/', '\\']).next().unwrap_or(body)
-    } else {
-        body
-    };
-    let words = if shortened.contains('_')
-        && shortened
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b == b'_')
-        && !shortened.starts_with('_')
-        && !shortened.ends_with('_')
-    {
-        shortened.replace('_', " ")
-    } else {
-        shortened.to_string()
-    };
-    format!("{words}{punct}")
-}
-
-fn split_trailing_punct(token: &str) -> (&str, &str) {
-    let end = token
-        .rfind(|c: char| !matches!(c, '.' | ',' | ':' | ';' | ')' | ']' | '"' | '\''))
-        .map(|i| i + token[i..].chars().next().map_or(0, char::len_utf8))
-        .unwrap_or(0);
-    (&token[..end], &token[end..])
+fn tidy_words(text: &str) -> String {
+    let cut = ABSOLUTE_PATH.replace_all(text, "$1");
+    SNAKE_CASE
+        .replace_all(&cut, |code: &regex::Captures| code[1].replace('_', " "))
+        .into_owned()
 }
 
 #[cfg(test)]
@@ -245,6 +235,30 @@ mod tests {
         assert_eq!(
             plain_error("no answer from https://example.invalid/a/b"),
             "No answer from https://example.invalid/a/b."
+        );
+        // Parts with spaces and a Windows path with forward slashes are cut to
+        // the file too, as the web's pattern does.
+        assert_eq!(
+            plain_error(r"could not open C:\Program Files\My Games\game.prefs: bad header"),
+            "Could not open game.prefs: bad header."
+        );
+        assert_eq!(
+            plain_error("could not open C:/Users/Someone/Documents/game.prefs: bad header"),
+            "Could not open game.prefs: bad header."
+        );
+        // The web's own cases (`ui/src/shared/plainError.test.ts`).
+        assert_eq!(plain_error("game_not_found"), "Game not found.");
+        assert_eq!(
+            plain_error(
+                r"could not read D:\Games\FA\maps\scmp_009\scmp_009_scenario.lua: bad header"
+            ),
+            "Could not read scmp_009_scenario.lua: bad header."
+        );
+        let unreachable = "Could not reach the tournament service at https://tourney.example/api/. If that is a local server, check it is running.";
+        assert_eq!(plain_error(unreachable), unreachable);
+        assert_eq!(
+            plain_error("could not fetch https://tourney.example/api/map_pool: bad_gateway_reply"),
+            "Could not fetch https://tourney.example/api/map_pool: bad gateway reply."
         );
     }
 }

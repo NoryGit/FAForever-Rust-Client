@@ -807,7 +807,7 @@ impl Render for InvitePlayerDialog {
         let clans = self.clans.clone();
 
         let country_label = if self.country == "*" {
-            t("common.any")
+            t("common.any").into()
         } else {
             crate::countries::country_label(&self.country)
         };

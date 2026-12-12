@@ -69,8 +69,8 @@ pub fn labelled(
     hover: bool,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
     use gpui_kit::prelude::*;
-    use gpui_kit::{div, img, ObjectFit, Role, SharedString};
-    let label = SharedString::from(crate::countries::country_label(country));
+    use gpui_kit::{div, img, ObjectFit, Role};
+    let label = crate::countries::country_label(country);
     div()
         .id(id)
         .flex_none()

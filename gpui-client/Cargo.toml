@@ -61,6 +61,9 @@ tracing-appender = "0.2"
 time = "0.3"
 dirs = "6"
 serde_json = "1"
+# Failure reasons (`src/errors.rs`) cut like the web's `plainError` patterns;
+# already in the tree through the core.
+regex = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 

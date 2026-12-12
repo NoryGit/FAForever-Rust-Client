@@ -232,32 +232,40 @@ fn with_seconds(short: String, second: u32) -> String {
 }
 
 /// The numeric date and the time with seconds, as the web's
-/// `Date.toLocaleString`: `9/16/2026, 6:05:09 PM`, `16.9.2026, 18:05:09`.
-/// An RFC 3339 instant, or `fallback` when it does not parse.
+/// `Date.toLocaleString(clientIntlTag(), hourCycleOptions())`:
+/// `9/16/2026, 6:05:09 PM`, `16.9.2026, 18:05:09`. An RFC 3339 instant, or
+/// `fallback` when it does not parse.
+///
+/// Unlike [`numeric_date`] this follows the interface language only, not the
+/// system's date pattern: `toLocaleString` is given the language's tag.
 pub fn numeric_date_time_of(value: &str, fallback: &str) -> String {
     parse_instant(value).map_or_else(
         || fallback.to_owned(),
-        |seconds| {
-            numeric_date_time_in(
-                &local(seconds),
-                language(),
-                system_pattern(),
-                uses_24_hour(),
-            )
-        },
+        |seconds| locale_string_in(&local(seconds), language(), uses_24_hour()),
     )
 }
 
-fn numeric_date_time_in(
-    at: &LocalTime,
-    language: &str,
-    pattern: Option<&[Token]>,
-    use_24_hour: bool,
-) -> String {
-    let time = with_seconds(time_in(at, language, use_24_hour), at.second);
+/// `toLocaleString` for the six interface languages (`en-US`, `de-DE`,
+/// `es-ES`, `fr-FR`, `pl-PL`, `ru-RU`), checked against ICU 78.
+fn locale_string_in(at: &LocalTime, language: &str, use_24_hour: bool) -> String {
+    let (y, m, d) = (at.year, at.month, at.day);
+    let date = match language {
+        "de" => format!("{d}.{m}.{y}"),
+        "es" => format!("{d}/{m}/{y}"),
+        "fr" => format!("{d:02}/{m:02}/{y}"),
+        "pl" => format!("{d}.{m:02}.{y}"),
+        "ru" => format!("{d:02}.{m:02}.{y}"),
+        _ => format!("{m}/{d}/{y}"),
+    };
+    let time = if use_24_hour && language == "es" {
+        // Spanish leaves the 24-hour hour unpadded: `8:05:09`.
+        format!("{}:{:02}:{:02}", at.hour, at.minute, at.second)
+    } else {
+        with_seconds(time_in(at, language, use_24_hour), at.second)
+    };
     // French separates the two with a space, the other languages with a comma.
     let separator = if language == "fr" { " " } else { ", " };
-    format!("{}{separator}{time}", numeric_date(at, language, pattern))
+    format!("{date}{separator}{time}")
 }
 
 /// [`short_date_time`] of an RFC 3339 instant, or `fallback`.
@@ -1136,23 +1144,99 @@ mod tests {
 
     #[test]
     fn numeric_date_times_match_the_web_locale_string() {
-        let evening = at("2026-09-16T18:05:09Z");
-        assert_eq!(
-            numeric_date_time_in(&evening, "en", None, false),
-            "9/16/2026, 6:05:09 PM"
-        );
-        assert_eq!(
-            numeric_date_time_in(&evening, "de", None, true),
-            "16.9.2026, 18:05:09"
-        );
-        assert_eq!(
-            numeric_date_time_in(&evening, "fr", None, true),
-            "16/09/2026 18:05:09"
-        );
-        assert_eq!(
-            numeric_date_time_in(&evening, "es", None, false),
-            "16/9/2026, 6:05:09 p. m."
-        );
+        // `new Date(...).toLocaleString(tag, { hourCycle })` in Node (ICU 78)
+        // for the three instants, 24-hour then 12-hour.
+        let instants = [
+            at("2026-09-06T08:05:09Z"),
+            at("2026-12-16T00:07:03Z"),
+            at("2026-12-16T15:07:03Z"),
+        ];
+        let expected: [(&str, [&str; 3], [&str; 3]); 6] = [
+            (
+                "en",
+                [
+                    "9/6/2026, 08:05:09",
+                    "12/16/2026, 00:07:03",
+                    "12/16/2026, 15:07:03",
+                ],
+                [
+                    "9/6/2026, 8:05:09 AM",
+                    "12/16/2026, 12:07:03 AM",
+                    "12/16/2026, 3:07:03 PM",
+                ],
+            ),
+            (
+                "de",
+                [
+                    "6.9.2026, 08:05:09",
+                    "16.12.2026, 00:07:03",
+                    "16.12.2026, 15:07:03",
+                ],
+                [
+                    "6.9.2026, 8:05:09 AM",
+                    "16.12.2026, 12:07:03 AM",
+                    "16.12.2026, 3:07:03 PM",
+                ],
+            ),
+            (
+                "es",
+                [
+                    "6/9/2026, 8:05:09",
+                    "16/12/2026, 0:07:03",
+                    "16/12/2026, 15:07:03",
+                ],
+                [
+                    "6/9/2026, 8:05:09 a. m.",
+                    "16/12/2026, 12:07:03 a. m.",
+                    "16/12/2026, 3:07:03 p. m.",
+                ],
+            ),
+            (
+                "fr",
+                [
+                    "06/09/2026 08:05:09",
+                    "16/12/2026 00:07:03",
+                    "16/12/2026 15:07:03",
+                ],
+                [
+                    "06/09/2026 8:05:09 AM",
+                    "16/12/2026 12:07:03 AM",
+                    "16/12/2026 3:07:03 PM",
+                ],
+            ),
+            (
+                "pl",
+                [
+                    "6.09.2026, 08:05:09",
+                    "16.12.2026, 00:07:03",
+                    "16.12.2026, 15:07:03",
+                ],
+                [
+                    "6.09.2026, 8:05:09 AM",
+                    "16.12.2026, 12:07:03 AM",
+                    "16.12.2026, 3:07:03 PM",
+                ],
+            ),
+            (
+                "ru",
+                [
+                    "06.09.2026, 08:05:09",
+                    "16.12.2026, 00:07:03",
+                    "16.12.2026, 15:07:03",
+                ],
+                [
+                    "06.09.2026, 8:05:09 AM",
+                    "16.12.2026, 12:07:03 AM",
+                    "16.12.2026, 3:07:03 PM",
+                ],
+            ),
+        ];
+        for (language, day, twelve) in expected {
+            for (index, instant) in instants.iter().enumerate() {
+                assert_eq!(locale_string_in(instant, language, true), day[index]);
+                assert_eq!(locale_string_in(instant, language, false), twelve[index]);
+            }
+        }
     }
 
     #[test]

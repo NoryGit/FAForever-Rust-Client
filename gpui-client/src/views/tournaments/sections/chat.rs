@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use faf_domain::state::tourney::{
@@ -427,19 +427,25 @@ impl Render for Room {
         }
 
         if !self.pinned {
-            self.room_focus
-                .retain(|id, _| room.rooms.iter().any(|tab| tab.id == *id));
             let room_focus: Rc<Vec<FocusHandle>> = Rc::new(
                 room.rooms
                     .iter()
-                    .map(|tab| {
-                        self.room_focus
+                    .map(|tab| match self.room_focus.get(&tab.id) {
+                        Some(focus) => focus.clone(),
+                        None => self
+                            .room_focus
                             .entry(tab.id.clone())
                             .or_insert_with(|| cx.focus_handle())
-                            .clone()
+                            .clone(),
                     })
                     .collect(),
             );
+            // Rooms that went away leave handles behind; only then is there
+            // anything to drop, so the check stays out of the usual render.
+            if self.room_focus.len() > room.rooms.len() {
+                let open: HashSet<&str> = room.rooms.iter().map(|tab| tab.id.as_str()).collect();
+                self.room_focus.retain(|id, _| open.contains(id.as_str()));
+            }
             let room_ids: Rc<Vec<String>> =
                 Rc::new(room.rooms.iter().map(|tab| tab.id.clone()).collect());
             // One Tab stop for the strip: the open room, else the first.
@@ -503,7 +509,7 @@ impl Render for Room {
                             )
                         }))
                         .track_focus(&room_focus[index])
-                        .tab_index(if index == tab_stop { 0 } else { -1 })
+                        .tab_stop(index == tab_stop)
                         .on_key_down({
                             let room_focus = room_focus.clone();
                             let room_ids = room_ids.clone();

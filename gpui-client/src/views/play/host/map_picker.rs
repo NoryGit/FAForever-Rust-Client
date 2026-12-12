@@ -352,7 +352,7 @@ impl HostEditor {
                                 }))
                                 .track_focus(&focus[index])
                                 // One Tab stop for the strip; arrows move between the tabs.
-                                .tab_index(if selected { 0 } else { -1 })
+                                .tab_stop(selected)
                                 .on_key_down(cx.listener(
                                     move |this, event: &KeyDownEvent, window, cx| {
                                         let Some(next) =
