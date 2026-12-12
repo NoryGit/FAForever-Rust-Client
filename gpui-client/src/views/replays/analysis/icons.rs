@@ -24,15 +24,7 @@ pub(super) fn faction_emblem_svg(faction: i32) -> Option<&'static [u8]> {
     }
 }
 
-pub(super) fn faction_color_token(faction: i32) -> &'static str {
-    match faction {
-        1 => "faction-uef",
-        2 => "faction-aeon",
-        3 => "faction-cybran",
-        4 => "faction-seraphim",
-        _ => "muted",
-    }
-}
+pub(super) use crate::theme::faction_color_token;
 
 pub(super) fn faction_key(faction: i32) -> Option<&'static str> {
     match faction {

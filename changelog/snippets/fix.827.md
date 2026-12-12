@@ -1,1 +1,4 @@
 - Saving filters in two lists in quick succession no longer erases the first list's changes.
+- In the native beta, the map pool brackets and the tournament sections can be chosen with the arrow keys.
+- Error messages in the native beta read the same in every window and show only a file's name, not its whole path.
+- With Settings, Appearance, "Interface density" on Compact, the native beta keeps buttons and fields at their full height.

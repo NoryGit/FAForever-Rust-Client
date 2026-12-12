@@ -1962,8 +1962,8 @@ mod tests {
                         "compact density + reduce_motion did not apply live"
                     );
 
-                    // Check window rem_size followed the 13 px density after redraw:
-                    // the kit's small text lands on the body size (`text_scale`).
+                    // The window rem stays the web's 16 px in the compact density:
+                    // the web keeps its controls in pixels there (`text_scale`).
                     cx.background_executor()
                         .timer(Duration::from_millis(100))
                         .await;
@@ -1972,7 +1972,7 @@ mod tests {
                             .update(cx, |_, window, _| window.rem_size())
                             .expect("read window rem_size")
                     });
-                    assert_eq!(rem_compact, crate::text_scale::rem_for(px(13.0)));
+                    assert_eq!(rem_compact, crate::text_scale::REM);
 
                     // 3. Switch across themes to verify font families stay resolved.
                     for theme in [

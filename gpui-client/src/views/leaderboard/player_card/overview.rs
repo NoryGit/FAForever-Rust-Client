@@ -23,6 +23,7 @@ use super::{CardTab, PlayerCard};
 use crate::i18n::{t, t_args};
 use crate::theme::tokens;
 use crate::views::leaderboard::format;
+use crate::views::leaderboard::format::division_label;
 
 /// The longest private note, the same bound the settings apply on save
 /// (`PLAYER_NOTE_CHARACTER_LIMIT`).
@@ -132,29 +133,6 @@ fn format_user_agent(user_agent: &str) -> String {
         "Java client".into()
     } else {
         trimmed.into()
-    }
-}
-
-/// A division's name, a key this client does not know capitalised.
-fn division_label(division: &str) -> String {
-    let key = division.trim().to_lowercase();
-    match key.as_str() {
-        "" => t("leagues.division.none"),
-        "bronze" | "silver" | "gold" | "diamond" | "master" | "grandmaster" => {
-            t(&format!("leagues.division.{key}"))
-        }
-        _ => key
-            .split(['_', '-'])
-            .filter(|word| !word.is_empty())
-            .map(|word| {
-                let mut chars = word.chars();
-                chars
-                    .next()
-                    .map(|first| first.to_uppercase().chain(chars).collect::<String>())
-                    .unwrap_or_default()
-            })
-            .collect::<Vec<_>>()
-            .join(" "),
     }
 }
 

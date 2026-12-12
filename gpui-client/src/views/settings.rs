@@ -46,7 +46,7 @@ use gpui_kit::component::Sizable;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use crate::core::{Core, Slice, StateChanged};
+use crate::core::{Core, HeldChanges, Slice, StateChanged};
 use crate::i18n::{t, t_args, t_count, ActiveLanguage};
 use crate::theme::{icon, tokens};
 
@@ -94,7 +94,7 @@ pub struct SettingsView {
     pub(crate) paths_ui: PathsUiState,
     pub(crate) connectivity_ui: ConnectivityUiState,
     pub(crate) diagnostics_ui: DiagnosticsUiState,
-    dirty_slices: std::collections::BTreeSet<Slice>,
+    held: HeldChanges,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -216,7 +216,7 @@ impl SettingsView {
             paths_ui,
             connectivity_ui: ConnectivityUiState::default(),
             diagnostics_ui: DiagnosticsUiState::default(),
-            dirty_slices: std::collections::BTreeSet::new(),
+            held: HeldChanges::default(),
             _subscriptions: subs,
         };
         view.sync_side_effects(cx);
@@ -271,22 +271,7 @@ impl SettingsView {
         }
         let now_active = self.active_tab == Tab::Settings;
         if !now_active {
-            for slice in [
-                Slice::Settings,
-                Slice::Auth,
-                Slice::Install,
-                Slice::ClientUpdate,
-                Slice::Connectivity,
-                Slice::LinuxRuntime,
-                Slice::Lobby,
-                Slice::Streams,
-                Slice::Changelog,
-                Slice::MapGenerator,
-            ] {
-                if event.touches(slice) {
-                    self.dirty_slices.insert(slice);
-                }
-            }
+            self.held.hold(event);
             if was_active {
                 self.sync_side_effects(cx);
             }
@@ -294,18 +279,17 @@ impl SettingsView {
         }
 
         let became_active = !was_active && now_active;
-        if became_active && !self.dirty_slices.is_empty() {
-            touches_settings |= self.dirty_slices.contains(&Slice::Settings);
-            touches_auth |= self.dirty_slices.contains(&Slice::Auth);
-            touches_install |= self.dirty_slices.contains(&Slice::Install);
-            touches_update |= self.dirty_slices.contains(&Slice::ClientUpdate);
-            touches_conn |= self.dirty_slices.contains(&Slice::Connectivity);
-            touches_linux |= self.dirty_slices.contains(&Slice::LinuxRuntime);
-            touches_lobby |= self.dirty_slices.contains(&Slice::Lobby);
-            touches_streams |= self.dirty_slices.contains(&Slice::Streams);
-            touches_changelog |= self.dirty_slices.contains(&Slice::Changelog);
-            touches_mapgen |= self.dirty_slices.contains(&Slice::MapGenerator);
-            self.dirty_slices.clear();
+        if let Some(held) = became_active.then(|| self.held.take()).flatten() {
+            touches_settings |= held.touches(Slice::Settings);
+            touches_auth |= held.touches(Slice::Auth);
+            touches_install |= held.touches(Slice::Install);
+            touches_update |= held.touches(Slice::ClientUpdate);
+            touches_conn |= held.touches(Slice::Connectivity);
+            touches_linux |= held.touches(Slice::LinuxRuntime);
+            touches_lobby |= held.touches(Slice::Lobby);
+            touches_streams |= held.touches(Slice::Streams);
+            touches_changelog |= held.touches(Slice::Changelog);
+            touches_mapgen |= held.touches(Slice::MapGenerator);
         }
 
         let prev_section = self.active_section;

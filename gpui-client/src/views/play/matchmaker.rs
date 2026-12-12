@@ -25,7 +25,7 @@ use gpui_kit::component::{Disableable, Icon, WindowExt};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use crate::core::{Core, Slice, StateChanged};
+use crate::core::{Core, HeldChanges, Slice, StateChanged};
 use crate::i18n::{t, t_args};
 use crate::theme::tokens;
 use crate::views::leaderboard::player_card;
@@ -82,7 +82,7 @@ pub(super) struct MatchmakerView {
     recent_status: VaultStatus,
     maps: MapIndex,
     art: PreviewCache,
-    dirty_slices: std::collections::BTreeSet<Slice>,
+    held: HeldChanges,
     _subscription: Subscription,
     _clock_task: Task<()>,
 }
@@ -159,7 +159,7 @@ impl MatchmakerView {
             recent_status: VaultStatus::Idle,
             maps: MapIndex::default(),
             art: PreviewCache::default(),
-            dirty_slices: std::collections::BTreeSet::new(),
+            held: HeldChanges::default(),
             _subscription: subscription,
             _clock_task: clock_task,
         };
@@ -171,9 +171,8 @@ impl MatchmakerView {
         if self.visible != visible {
             self.visible = visible;
             if visible {
-                if !self.dirty_slices.is_empty() {
-                    let slices = std::mem::take(&mut self.dirty_slices);
-                    self.sync_slices(&StateChanged(slices), cx);
+                if let Some(held) = self.held.take() {
+                    self.sync_slices(&held, cx);
                 }
                 if !self.own_name.is_empty() {
                     self.send(ReplayCommand::LoadRecentMatchmaker, cx);
@@ -324,37 +323,22 @@ impl MatchmakerView {
                     .read(cx)
                     .read(|state| active_search_queues(&state.lobby.matchmaking).is_empty())
             } else {
-                self.dirty_slices.contains(&Slice::Lobby) || !self.is_searching()
+                self.held.touches(Slice::Lobby) || !self.is_searching()
             };
         if defer {
-            for slice in [
-                Slice::Lobby,
-                Slice::Social,
-                Slice::Auth,
-                Slice::PlayerCard,
-                Slice::Settings,
-                Slice::Maps,
-                Slice::Replays,
-                Slice::Chat,
-                Slice::Session,
-                Slice::MapGenerator,
-                Slice::Install,
-            ] {
-                if event.touches(slice) {
-                    self.dirty_slices.insert(slice);
-                }
-            }
+            self.held.hold(event);
             return;
         }
         // A party leader can start a search while this tab is hidden. Catch
         // up before acting on that search, including any deferred settings.
         let mut pending;
-        let event = if self.dirty_slices.is_empty() {
-            event
-        } else {
-            pending = StateChanged(std::mem::take(&mut self.dirty_slices));
-            pending.0.extend(event.0.iter().copied());
-            &pending
+        let event = match self.held.take() {
+            None => event,
+            Some(held) => {
+                pending = held;
+                pending.0.extend(event.0.iter().copied());
+                &pending
+            }
         };
         if !self.sync_slices(event, cx) {
             return;

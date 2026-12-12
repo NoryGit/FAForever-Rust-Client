@@ -31,7 +31,7 @@ use gpui_kit::component::{Disableable, IconName, Sizable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use crate::core::{Core, Slice, StateChanged};
+use crate::core::{Core, HeldChanges, Slice, StateChanged};
 use crate::i18n::{t, t_args};
 use crate::theme::tokens;
 use calendar::{add_months, iso_day, resolve_anchor, view_window, DAY_SECONDS};
@@ -85,7 +85,7 @@ pub struct EventsView {
     reminders: HashMap<String, u32>,
     reminded: HashSet<String>,
     active: bool,
-    dirty_slices: std::collections::BTreeSet<Slice>,
+    held: HeldChanges,
     clock_dirty: bool,
     // Derived on every change.
     now: i64,
@@ -155,7 +155,7 @@ impl EventsView {
             reminders: HashMap::new(),
             reminded: HashSet::new(),
             active: false,
-            dirty_slices: std::collections::BTreeSet::new(),
+            held: HeldChanges::default(),
             clock_dirty: false,
             now: unix_now(),
             anchor: 0,
@@ -196,27 +196,17 @@ impl EventsView {
             was_active
         };
         if !active {
-            for slice in [
-                Slice::Events,
-                Slice::Tourney,
-                Slice::Changelog,
-                Slice::Settings,
-            ] {
-                if event.touches(slice) {
-                    self.dirty_slices.insert(slice);
-                }
-            }
+            self.held.hold(event);
             self.active = false;
             return;
         }
         let became_active = !was_active && active;
         let clock_dirty = std::mem::take(&mut self.clock_dirty);
-        if became_active && !self.dirty_slices.is_empty() {
-            events |= self.dirty_slices.contains(&Slice::Events);
-            tourney |= self.dirty_slices.contains(&Slice::Tourney);
-            changelog |= self.dirty_slices.contains(&Slice::Changelog);
-            settings |= self.dirty_slices.contains(&Slice::Settings);
-            self.dirty_slices.clear();
+        if let Some(held) = became_active.then(|| self.held.take()).flatten() {
+            events |= held.touches(Slice::Events);
+            tourney |= held.touches(Slice::Tourney);
+            changelog |= held.touches(Slice::Changelog);
+            settings |= held.touches(Slice::Settings);
         }
         let mut slice_query = None;
         self.core.read(cx).read(|state| {
@@ -481,16 +471,9 @@ impl EventsView {
                         core.read(cx).dispatch(EventsCommand::SetView { view });
                     })
                     .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                        if event.keystroke.modifiers.modified() {
+                        let Some(next) = crate::tab_keys::tab_key_target(event, index, VIEWS.len())
+                        else {
                             return;
-                        }
-                        let next = match event.keystroke.key.as_str() {
-                            "left" => (index + VIEWS.len() - 1) % VIEWS.len(),
-                            "right" => (index + 1) % VIEWS.len(),
-                            "home" => 0,
-                            "end" => VIEWS.len() - 1,
-                            "enter" | "space" => index,
-                            _ => return,
                         };
                         focus_all[next].focus(window, cx);
                         this.set_view(VIEWS[next].0, cx);

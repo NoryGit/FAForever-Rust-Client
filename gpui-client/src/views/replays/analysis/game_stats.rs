@@ -372,29 +372,9 @@ impl ReplayInsightsDialog {
                 }))
                 .on_key_down(
                     cx.listener(move |dialog, event: &KeyDownEvent, window, cx| {
-                        if event.keystroke.modifiers.modified() {
+                        let Some(next) = crate::tab_keys::tab_key_target(event, ix, order.len())
+                        else {
                             return;
-                        }
-                        let last = order.len() - 1;
-                        let next = match event.keystroke.key.as_str() {
-                            "left" => {
-                                if ix == 0 {
-                                    last
-                                } else {
-                                    ix - 1
-                                }
-                            }
-                            "right" => {
-                                if ix == last {
-                                    0
-                                } else {
-                                    ix + 1
-                                }
-                            }
-                            "home" => 0,
-                            "end" => last,
-                            "enter" | "space" => ix,
-                            _ => return,
                         };
                         if let Some(handle) = next_focus.get(next) {
                             handle.focus(window, cx);

@@ -30,7 +30,7 @@ use gpui_kit::component::{Disableable, Selectable, Sizable, WindowExt};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use crate::core::{Core, Slice, StateChanged};
+use crate::core::{Core, HeldChanges, Slice, StateChanged};
 use crate::i18n::{t, t_args};
 use crate::theme::tokens;
 use crate::views::{
@@ -50,7 +50,7 @@ pub struct ReplaysView {
     core: Entity<Core>,
     source: ReplaysSection,
     active: bool,
-    dirty_slices: std::collections::BTreeSet<Slice>,
+    held: HeldChanges,
     offline: bool,
     /// The results bar's "Game result" switch, for the online results.
     show_results: bool,
@@ -145,7 +145,7 @@ impl ReplaysView {
             core,
             source: ReplaysSection::Online,
             active: false,
-            dirty_slices: std::collections::BTreeSet::new(),
+            held: HeldChanges::default(),
             offline: false,
             show_results: false,
             online_form,
@@ -211,22 +211,7 @@ impl ReplaysView {
 
         let was_active = self.active;
         if !nav && !was_active {
-            for slice in [
-                Slice::Replays,
-                Slice::Maps,
-                Slice::Settings,
-                Slice::Lobby,
-                Slice::Social,
-                Slice::Mods,
-                Slice::Leaderboard,
-                Slice::Install,
-                Slice::Coop,
-                Slice::MapGenerator,
-            ] {
-                if event.touches(slice) {
-                    self.dirty_slices.insert(slice);
-                }
-            }
+            self.held.hold(event);
             return;
         }
 
@@ -239,22 +224,7 @@ impl ReplaysView {
         };
 
         if !next_active {
-            for slice in [
-                Slice::Replays,
-                Slice::Maps,
-                Slice::Settings,
-                Slice::Lobby,
-                Slice::Social,
-                Slice::Mods,
-                Slice::Leaderboard,
-                Slice::Install,
-                Slice::Coop,
-                Slice::MapGenerator,
-            ] {
-                if event.touches(slice) {
-                    self.dirty_slices.insert(slice);
-                }
-            }
+            self.held.hold(event);
             if was_active {
                 self.active = false;
                 self.row_click = None;
@@ -268,18 +238,17 @@ impl ReplaysView {
 
         let became_active = !was_active && next_active;
         let mut flushed_other = false;
-        if became_active && !self.dirty_slices.is_empty() {
-            replays |= self.dirty_slices.contains(&Slice::Replays);
-            maps |= self.dirty_slices.contains(&Slice::Maps);
-            settings |= self.dirty_slices.contains(&Slice::Settings);
-            lobby |= self.dirty_slices.contains(&Slice::Lobby);
-            social |= self.dirty_slices.contains(&Slice::Social);
-            mods |= self.dirty_slices.contains(&Slice::Mods);
-            flushed_other = self.dirty_slices.contains(&Slice::Leaderboard)
-                || self.dirty_slices.contains(&Slice::Install)
-                || self.dirty_slices.contains(&Slice::Coop)
-                || self.dirty_slices.contains(&Slice::MapGenerator);
-            self.dirty_slices.clear();
+        if let Some(held) = became_active.then(|| self.held.take()).flatten() {
+            replays |= held.touches(Slice::Replays);
+            maps |= held.touches(Slice::Maps);
+            settings |= held.touches(Slice::Settings);
+            lobby |= held.touches(Slice::Lobby);
+            social |= held.touches(Slice::Social);
+            mods |= held.touches(Slice::Mods);
+            flushed_other = held.touches(Slice::Leaderboard)
+                || held.touches(Slice::Install)
+                || held.touches(Slice::Coop)
+                || held.touches(Slice::MapGenerator);
         }
 
         let local_lobby = lobby && next_active && self.source == ReplaysSection::Local;

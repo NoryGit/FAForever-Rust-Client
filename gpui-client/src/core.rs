@@ -104,6 +104,29 @@ impl StateChanged {
     }
 }
 
+/// The changes a hidden view has not drawn yet. It holds every slice it is
+/// told about and gives them back once, as one [`StateChanged`], when the
+/// view is shown, so the view's own handler stays the only list of the
+/// slices it reads.
+#[derive(Default)]
+pub struct HeldChanges(BTreeSet<Slice>);
+
+impl HeldChanges {
+    pub fn hold(&mut self, event: &StateChanged) {
+        self.0.extend(event.0.iter().copied());
+    }
+
+    /// Whether a held change touched `slice`.
+    pub fn touches(&self, slice: Slice) -> bool {
+        self.0.contains(&slice) || self.0.contains(&Slice::All)
+    }
+
+    /// Everything held since the last call, or `None` when nothing changed.
+    pub fn take(&mut self) -> Option<StateChanged> {
+        (!self.0.is_empty()).then(|| StateChanged(std::mem::take(&mut self.0)))
+    }
+}
+
 /// The GPUI-side handle on the core. One per process, held as an entity so
 /// views can subscribe to [`StateChanged`].
 pub struct Core {

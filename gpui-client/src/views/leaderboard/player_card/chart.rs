@@ -118,36 +118,6 @@ struct Selection {
 
 // ---- Dates.
 
-/// Days from 1970-01-01 to the civil date (Howard Hinnant's algorithm).
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let year_of_era = year - era * 400;
-    let month_index = (month + 9) % 12;
-    let day_of_year = (153 * month_index + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
-}
-
-/// The civil date of a day count from 1970-01-01.
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let days = days + 719_468;
-    let era = days.div_euclid(146_097);
-    let day_of_era = days - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_index = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
-    let month = if month_index < 10 {
-        month_index + 3
-    } else {
-        month_index - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    (year, month, day)
-}
-
 /// Milliseconds since the epoch of an RFC 3339 instant (`2024-03-05T18:42:11Z`,
 /// with or without fractions and offset), or of a bare day. `None` for
 /// anything else.
@@ -169,7 +139,9 @@ pub(super) fn parse_instant(value: &str) -> Option<f64> {
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }
-    let mut ms = days_from_civil(year, month, day) as f64 * 86_400_000.;
+    // Both are range-checked above.
+    let days = crate::datetime::days_from_civil(year, month as u32, day as u32);
+    let mut ms = days as f64 * 86_400_000.;
     if bytes.len() == 10 {
         return Some(ms);
     }
@@ -211,7 +183,7 @@ pub(super) fn parse_instant(value: &str) -> Option<f64> {
 /// The UTC day of an instant in milliseconds, `2024-03-05`: a key for
 /// grouping, not for display (`crate::datetime` writes dates for reading).
 pub(super) fn day_label(ms: f64) -> String {
-    let (year, month, day) = civil_from_days((ms / 86_400_000.).floor() as i64);
+    let (year, month, day) = crate::datetime::civil_from_days((ms / 86_400_000.).floor() as i64);
     format!("{year:04}-{month:02}-{day:02}")
 }
 
