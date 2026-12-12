@@ -4,7 +4,6 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use faf_domain::state::settings::BrowsingPreferencesPatch;
 use faf_domain::state::tourney::{
     SiteRead, SiteWrite, TourneyLoadStatus, TourneyRead, TourneyStatus, TourneyWrite,
 };
@@ -215,25 +214,9 @@ impl SitePages {
     }
 
     fn remember(&self, key: &str, value: serde_json::Value, cx: &App) {
-        let encoded = value.to_string();
-        let remembered_filters = self.core.read(cx).read(|state| {
-            if state.settings.general.filter_memory != FilterMemory::Restart {
-                return None;
-            }
-            let mut filters = state.settings.browsing.remembered_filters.clone();
-            if filters.get(key) == Some(&encoded) {
-                return None;
-            }
-            filters.insert(key.to_owned(), encoded);
-            Some(filters)
-        });
-        if remembered_filters.is_some() {
-            self.core.read(cx).dispatch(SettingsCommand::PatchBrowsing {
-                patch: Box::new(BrowsingPreferencesPatch {
-                    remembered_filters,
-                    ..Default::default()
-                }),
-            });
+        let core = self.core.read(cx);
+        if core.read(|state| state.settings.general.filter_memory == FilterMemory::Restart) {
+            core.dispatch(SettingsCommand::remember_filter(key, value.to_string()));
         }
     }
 

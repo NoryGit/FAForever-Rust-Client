@@ -789,23 +789,7 @@ impl ModsView {
             return;
         }
         let encoded = filters::remembered(&self.query, self.kind, self.applied_install_filter);
-        let remembered_filters = self.core.read(cx).read(|state| {
-            let mut filters = state.settings.browsing.remembered_filters.clone();
-            if filters.get(SEARCH_KEY) == Some(&encoded) {
-                return None;
-            }
-            filters.insert(SEARCH_KEY.into(), encoded);
-            Some(filters)
-        });
-        if remembered_filters.is_some() {
-            self.patch_browsing(
-                BrowsingPreferencesPatch {
-                    remembered_filters,
-                    ..Default::default()
-                },
-                cx,
-            );
-        }
+        self.send(SettingsCommand::remember_filter(SEARCH_KEY, encoded), cx);
     }
 
     fn focus_vault(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {

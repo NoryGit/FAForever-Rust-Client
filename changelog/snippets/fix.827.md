@@ -1,0 +1,1 @@
+- Saving filters in two lists in quick succession no longer erases the first list's changes.

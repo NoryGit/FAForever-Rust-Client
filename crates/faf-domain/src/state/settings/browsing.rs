@@ -587,6 +587,55 @@ impl BrowsingPreferences {
     }
 }
 
+impl SettingsCommand {
+    /// Save a single list without needing a snapshot of any other list.
+    pub fn remember_filter(key: &str, value: String) -> Self {
+        Self::PatchRememberedFilters {
+            changes: BTreeMap::from([(key.to_owned(), Some(value))]),
+        }
+    }
+}
+
+impl BrowsingPreferences {
+    /// Apply a batch under the settings merge lock. Skip unchanged writes here
+    /// so a view reverting a recent edit cannot be fooled by an old snapshot.
+    pub fn patch_remembered_filters(
+        &self,
+        changes: BTreeMap<String, Option<String>>,
+    ) -> Option<SettingsEvent> {
+        if changes
+            .iter()
+            .all(|(key, value)| self.remembered_filters.get(key) == value.as_ref())
+        {
+            return None;
+        }
+        let mut next = self.clone();
+        for (key, value) in changes {
+            if let Some(value) = value {
+                next.remembered_filters.insert(key, value);
+            } else {
+                next.remembered_filters.remove(&key);
+            }
+        }
+        next.remembered_filters = normalize_remembered_filters(next.remembered_filters);
+        (next.remembered_filters != self.remembered_filters).then(|| {
+            SettingsEvent::BrowsingChanged {
+                preferences: Box::new(next),
+            }
+        })
+    }
+
+    pub fn clear_remembered_filters(&self) -> Option<SettingsEvent> {
+        let removals = self
+            .remembered_filters
+            .keys()
+            .filter(|key| !key.starts_with(ALWAYS_KEPT_FILTER_PREFIX))
+            .map(|key| (key.clone(), None))
+            .collect();
+        self.patch_remembered_filters(removals)
+    }
+}
+
 /// The `remembered_filters` keys of the play tab's game list, which
 /// [`BrowsingPreferences::without_filters`] never clears (#648). Twin of
 /// `ALWAYS_KEPT_PREFIX` in the webview's `shared/filterMemory.ts`.

@@ -1434,6 +1434,7 @@ export const pl: Partial<Record<MessageKey, Message>> = {
   "settings.appearance.group.motion": "Panele po najechaniu i animacje",
   "settings.appearance.group.nameColors": "Kolory nazw",
   "settings.appearance.interfaceScale": "Skala interfejsu",
+  "settings.appearance.interfaceScaleNativeHint": "To ustawienie dotyczy tylko standardowego klienta. Natywna wersja beta używa skalowania ekranu z ustawień systemu.",
   "settings.appearance.tileColumns": "Kolumny gier niestandardowych",
   "settings.appearance.tileColumnsHint": "Kafelki w rzędzie w siatce gier. Auto dopasowuje do okna.",
   "settings.appearance.tileColumnsSqueezed": "Przy tym rozmiarze okna każdy kafelek ma około {width} px, za mało na tytuł i dolny wiersz. Wygodnie mieści się do {fits}.",

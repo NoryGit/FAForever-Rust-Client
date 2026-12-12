@@ -1,1 +1,2 @@
 - A beta of the new native client, built without a web view, is on the release page beside the regular installer.
+- In the native beta, Settings, Appearance, "Interface scale" says that it only applies to the standard client.

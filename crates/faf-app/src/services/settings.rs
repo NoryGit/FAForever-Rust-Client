@@ -472,6 +472,24 @@ pub async fn handle(cmd: SettingsCommand, ctx: &ServiceCtx, out: &EventSink) {
         // One entry of a list or map, applied to the collection as state
         // holds it under the merge lock. The domain functions normalise the
         // group afterwards, exactly as a patch would.
+        SettingsCommand::PatchRememberedFilters { changes } => {
+            if merge(ctx, out, |settings| {
+                let event = settings.browsing.patch_remembered_filters(changes);
+                let changed = event.is_some();
+                (event, changed)
+            }) {
+                persist(ctx, out).await;
+            }
+        }
+        SettingsCommand::ClearRememberedFilters => {
+            if merge(ctx, out, |settings| {
+                let event = settings.browsing.clear_remembered_filters();
+                let changed = event.is_some();
+                (event, changed)
+            }) {
+                persist(ctx, out).await;
+            }
+        }
         SettingsCommand::SetListMember {
             list,
             value,

@@ -275,23 +275,7 @@ impl LeaderboardView {
             return;
         }
         let encoded = value.to_string();
-        let remembered_filters = self.core.read(cx).read(|state| {
-            let mut filters = state.settings.browsing.remembered_filters.clone();
-            if filters.get(key) == Some(&encoded) {
-                return None;
-            }
-            filters.insert(key.into(), encoded);
-            Some(filters)
-        });
-        if remembered_filters.is_some() {
-            self.patch(
-                BrowsingPreferencesPatch {
-                    remembered_filters,
-                    ..Default::default()
-                },
-                cx,
-            );
-        }
+        self.send(SettingsCommand::remember_filter(key, encoded), cx);
     }
 
     fn set_mode(&mut self, mode: LeaderboardMode, cx: &mut Context<Self>) {

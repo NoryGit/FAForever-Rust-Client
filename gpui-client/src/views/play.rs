@@ -467,23 +467,7 @@ impl PlayView {
     fn persist_search(&self, cx: &App) {
         let value = self.search.read(cx).value();
         let encoded = serde_json::Value::from(value.as_ref()).to_string();
-        let remembered_filters = self.core.read(cx).read(|state| {
-            let mut filters = state.settings.browsing.remembered_filters.clone();
-            if filters.get(SEARCH_KEY) == Some(&encoded) {
-                return None;
-            }
-            filters.insert(SEARCH_KEY.into(), encoded);
-            Some(filters)
-        });
-        if remembered_filters.is_some() {
-            self.patch(
-                BrowsingPreferencesPatch {
-                    remembered_filters,
-                    ..Default::default()
-                },
-                cx,
-            );
-        }
+        self.send(SettingsCommand::remember_filter(SEARCH_KEY, encoded), cx);
     }
 
     pub(super) fn host_on_map(

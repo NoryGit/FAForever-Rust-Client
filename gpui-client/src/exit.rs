@@ -43,6 +43,7 @@ pub enum Origin {
     /// The window's close button.
     Window,
     /// The tray's Quit.
+    #[cfg(windows)]
     Tray,
 }
 
@@ -72,8 +73,8 @@ fn may_exit(since_game_ended: Duration, replay_pending: bool) -> bool {
     since_game_ended >= MIN_GRACE && (!replay_pending || since_game_ended >= MAX_GRACE)
 }
 
-/// Act on a request to close from the close button or the tray's Quit.
-/// Returns whether the window may close now (the close button\'s answer).
+/// Quit from the Windows tray when the close policy permits it.
+#[cfg(windows)]
 pub fn request_close(core: &Entity<Core>, origin: Origin, cx: &mut App) {
     let close = decide_close(core, origin, cx);
     if close {

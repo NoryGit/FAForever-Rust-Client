@@ -9,6 +9,7 @@ import type { AppCommand, FilterMemory } from "../ipc/bindings";
 import { seedStore, sentCommands } from "../testing/mounted";
 import {
   filterMemoryChanged,
+  rememberFilter,
   rememberedFilter,
   resetFilterMemoryForTests,
   useForgetFiltersOnLeave,
@@ -33,19 +34,16 @@ function withMemory(filterMemory: FilterMemory, rememberedFilters: Record<string
   }));
 }
 
-/** The stored filters every browsing patch sent so far carried, oldest first. */
-function storedWrites(): Array<Record<string, string>> {
+/** Only changed keys travel to the settings service. */
+function storedWrites(): Array<Record<string, string | null>> {
   return sentCommands().flatMap((command: AppCommand) =>
-    command.kind === "Settings" && command.command.type === "patchBrowsing"
-      && command.command.payload.patch.rememberedFilters
-      ? [command.command.payload.patch.rememberedFilters]
+    command.kind === "Settings" && command.command.type === "patchRememberedFilters"
+      ? [command.command.payload.changes]
       : []);
 }
 
-/** The stored filters the last write carried. */
-function lastStoredWrite(): Record<string, string> | undefined {
-  const writes = storedWrites();
-  return writes[writes.length - 1];
+function expectClear() {
+  expect(sentCommands()).toContainEqual({ kind: "Settings", command: { type: "clearRememberedFilters" } });
 }
 
 /** Type into a remembered search, leave the tab, and open it again. */
@@ -72,8 +70,15 @@ describe("remembered filters", () => {
   it("are written down for the next start when the setting keeps them that long", () => {
     withMemory("restart", { "other.list": "\"kept\"" });
     expect(typeLeaveAndReturn("seton")).toBe("seton");
-    // The other list's filter is carried along, not overwritten.
-    expect(lastStoredWrite()).toEqual({ "other.list": "\"kept\"", "test.search": "\"seton\"" });
+    expect(storedWrites()).toEqual([{ "test.search": "\"seton\"" }]);
+  });
+
+  it("send independent writes before either list receives a settings event", () => {
+    withMemory("restart");
+    rememberFilter("maps", "gap");
+    rememberFilter("mods", "ui");
+    rememberFilter("maps", "");
+    expect(storedWrites()).toEqual([{ maps: '"gap"' }, { mods: '"ui"' }, { maps: '""' }]);
   });
 
   it("are read back after a restart only when the setting keeps them that long", () => {
@@ -95,7 +100,7 @@ describe("remembered filters", () => {
     withMemory("session");
     typeLeaveAndReturn("seton");
     filterMemoryChanged("restart");
-    expect(lastStoredWrite()).toEqual({ "test.search": "\"seton\"" });
+    expect(storedWrites()).toEqual([{ "test.search": "\"seton\"" }]);
   });
 
   it("are all dropped when the setting changes to never", () => {
@@ -104,7 +109,7 @@ describe("remembered filters", () => {
     filterMemoryChanged("never");
     withMemory("never");
     expect(rememberedFilter("test.search", "")).toBe("");
-    expect(lastStoredWrite()).toEqual({});
+    expectClear();
   });
 
   it("always keep the play tab's game list, whatever the setting says", () => {
@@ -121,7 +126,11 @@ describe("remembered filters", () => {
   it("keep the play tab's game list when the setting changes away from a restart", () => {
     withMemory("restart", { "play.search": "\"seton\"", "test.search": "\"gap\"" });
     filterMemoryChanged("never");
-    expect(lastStoredWrite()).toEqual({ "play.search": "\"seton\"" });
+    expectClear();
+    // Even before the clear reaches the store, switching back cannot resurrect the old value.
+    filterMemoryChanged("restart");
+    expect(rememberedFilter("test.search", "")).toBe("");
+    expect(rememberedFilter("play.search", "")).toBe("seton");
   });
 
   it("clear a list's own preference on leaving the tab only when never remembered", () => {

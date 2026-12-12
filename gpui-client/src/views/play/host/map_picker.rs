@@ -210,24 +210,18 @@ impl HostEditor {
             mod_search: self.mod_picker.search.read(cx).value().to_string(),
         };
         if memory == FilterMemory::Restart {
-            let remembered = self
-                .core
+            self.core
                 .read(cx)
-                .read(|state| state.settings.browsing.remembered_filters.clone());
-            let mut next = remembered.clone();
-            next.insert(MAP_FILTERS.into(), filters.maps.to_json());
-            next.insert(
-                MOD_SEARCH.into(),
-                Value::String(filters.mod_search.clone()).to_string(),
-            );
-            if remembered != next {
-                self.core.read(cx).dispatch(SettingsCommand::PatchBrowsing {
-                    patch: Box::new(BrowsingPreferencesPatch {
-                        remembered_filters: Some(next),
-                        ..Default::default()
-                    }),
+                .dispatch(SettingsCommand::PatchRememberedFilters {
+                    changes: [
+                        (MAP_FILTERS.into(), Some(filters.maps.to_json())),
+                        (
+                            MOD_SEARCH.into(),
+                            Some(Value::String(filters.mod_search.clone()).to_string()),
+                        ),
+                    ]
+                    .into(),
                 });
-            }
         }
         Some(filters)
     }

@@ -202,6 +202,12 @@ pub enum SettingsCommand {
     // would carry the whole collection as the webview last saw it, so two
     // quick toggles of the same list would still lose the first; these are
     // applied to the backend's copy instead. See `PreferenceList`.
+    /// Change only the named lists. A null value removes that list's filter.
+    PatchRememberedFilters {
+        changes: BTreeMap<String, Option<String>>,
+    },
+    /// Forget stored filters when leaving restart mode, except the Play list.
+    ClearRememberedFilters,
     /// Add `value` to one string list (`member`), or remove it.
     SetListMember {
         list: PreferenceList,

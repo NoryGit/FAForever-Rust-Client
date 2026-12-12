@@ -666,7 +666,7 @@ pub fn render_appearance_panels(
     group2.push(
         setting_row(
             t("settings.appearance.interfaceScale"),
-            None,
+            Some(t("settings.appearance.interfaceScaleNativeHint")),
             None,
             None,
             segmented_control(

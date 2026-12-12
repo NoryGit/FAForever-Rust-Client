@@ -32,14 +32,9 @@ import { useAppStore } from "../store/store";
 /** Every list's filters as it last left them, for the rest of this session. */
 const sessionFilters = new Map<string, unknown>();
 
-/**
- * What is stored for the next session, once anything in this session has
- * written to it. Sent whole on every write, and kept here rather than read
- * back from the store each time: two lists writing inside one round trip
- * would otherwise both start from the same stored copy, and the second write
- * would not hold the first.
- */
-let storedFilters: Record<string, string> | null = null;
+// A clear can still be in flight when a list remounts. Ignore the old
+// snapshot for those keys. New writes are already in sessionFilters.
+let clearedStoredFilters = false;
 
 function currentMemory(): FilterMemory {
   return useAppStore.getState().state.settings.general.filterMemory ?? "session";
@@ -57,11 +52,6 @@ function memoryFor(key: string): FilterMemory {
   return key.startsWith(ALWAYS_KEPT_PREFIX) ? "restart" : currentMemory();
 }
 
-/** Only the entries the setting never clears. */
-function alwaysKept(filters: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(filters).filter(([key]) => key.startsWith(ALWAYS_KEPT_PREFIX)));
-}
-
 /** The setting as it is now, for a value read once as a list mounts. */
 export const filterMemoryNow = currentMemory;
 
@@ -76,7 +66,8 @@ export function useFilterMemory(): FilterMemory {
 }
 
 function storedFilter(key: string): unknown {
-  const raw = (storedFilters ?? useAppStore.getState().state.settings.browsing.rememberedFilters)?.[key];
+  if (clearedStoredFilters && !key.startsWith(ALWAYS_KEPT_PREFIX)) return undefined;
+  const raw = useAppStore.getState().state.settings.browsing.rememberedFilters?.[key];
   if (raw === undefined) return undefined;
   try {
     return JSON.parse(raw) as unknown;
@@ -85,11 +76,10 @@ function storedFilter(key: string): unknown {
   }
 }
 
-function writeStoredFilters(next: Record<string, string>) {
-  storedFilters = next;
+function writeStoredFilters(changes: Record<string, string | null>) {
   ipc.send({
     kind: "Settings",
-    command: { type: "patchBrowsing", payload: { patch: { rememberedFilters: next } } },
+    command: { type: "patchRememberedFilters", payload: { changes } },
   });
 }
 
@@ -120,10 +110,7 @@ export function rememberFilter(key: string, value: unknown) {
   if (memory === "never") return;
   sessionFilters.set(key, value);
   if (memory !== "restart") return;
-  const base = storedFilters ?? useAppStore.getState().state.settings.browsing.rememberedFilters ?? {};
-  const serialized = JSON.stringify(value);
-  if (base[key] === serialized) return;
-  writeStoredFilters({ ...base, [key]: serialized });
+  writeStoredFilters({ [key]: JSON.stringify(value) ?? null });
 }
 
 /**
@@ -216,18 +203,20 @@ export function filterMemoryChanged(next: FilterMemory) {
       if (!key.startsWith(ALWAYS_KEPT_PREFIX)) sessionFilters.delete(key);
     }
   }
-  const base = storedFilters ?? useAppStore.getState().state.settings.browsing.rememberedFilters ?? {};
   if (next === "restart") {
-    const written: Record<string, string> = { ...base };
-    for (const [key, value] of sessionFilters) written[key] = JSON.stringify(value);
-    writeStoredFilters(written);
+    const changes: Record<string, string | null> = {};
+    for (const [key, value] of sessionFilters) {
+      if (!key.startsWith(ALWAYS_KEPT_PREFIX)) changes[key] = JSON.stringify(value) ?? null;
+    }
+    if (Object.keys(changes).length) writeStoredFilters(changes);
   } else {
-    writeStoredFilters(alwaysKept(base));
+    clearedStoredFilters = true;
+    ipc.send({ kind: "Settings", command: { type: "clearRememberedFilters" } });
   }
 }
 
 /** For tests: start from an empty session. */
 export function resetFilterMemoryForTests() {
   sessionFilters.clear();
-  storedFilters = null;
+  clearedStoredFilters = false;
 }

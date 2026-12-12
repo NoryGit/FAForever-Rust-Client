@@ -18,8 +18,10 @@ const REGISTER: &str = "--register-handlers";
 const UNREGISTER: &str = "--unregister-handlers";
 
 /// The URL scheme, as in `faf_domain::protocol::deep_link`.
+#[cfg(any(windows, test))]
 const SCHEME: &str = "faf";
 /// The replay types and their descriptions (`fileAssociations`).
+#[cfg(any(windows, test))]
 const REPLAY_TYPES: [(&str, &str); 2] = [
     ("fafreplay", "Forged Alliance Forever replay"),
     ("scfareplay", "Supreme Commander: Forged Alliance replay"),
@@ -27,6 +29,7 @@ const REPLAY_TYPES: [(&str, &str); 2] = [
 
 /// One registry value under `HKEY_CURRENT_USER\Software\Classes`: the key,
 /// the value's name (`None` for the key's default value) and its text.
+#[cfg(any(windows, test))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Entry {
     key: String,
@@ -34,6 +37,7 @@ struct Entry {
     data: String,
 }
 
+#[cfg(any(windows, test))]
 fn entry(key: impl Into<String>, name: Option<&'static str>, data: impl Into<String>) -> Entry {
     Entry {
         key: key.into(),
@@ -43,16 +47,19 @@ fn entry(key: impl Into<String>, name: Option<&'static str>, data: impl Into<Str
 }
 
 /// The program identifier a replay type is opened with.
+#[cfg(any(windows, test))]
 fn prog_id(extension: &str) -> String {
     format!("com.faforever.rustclient.{extension}")
 }
 
 /// The command Windows runs for a link or a file.
+#[cfg(any(windows, test))]
 fn open_command(exe: &str) -> String {
     format!("\"{exe}\" \"%1\"")
 }
 
 /// Everything `--register-handlers` writes for `exe`.
+#[cfg(any(windows, test))]
 fn entries(exe: &str) -> Vec<Entry> {
     let icon = format!("\"{exe}\",0");
     let mut entries = vec![
@@ -81,6 +88,7 @@ fn entries(exe: &str) -> Vec<Entry> {
 
 /// Whether a registered command starts `exe`. Compared without regard to case,
 /// as Windows compares paths.
+#[cfg(any(windows, test))]
 fn points_at(command: &str, exe: &str) -> bool {
     command
         .to_lowercase()

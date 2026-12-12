@@ -841,11 +841,11 @@ fn generated_placeholder() -> Arc<Image> {
 // that format here. Use the shared asset library once it exposes a decoder.
 pub(in crate::views) fn png_data_bytes(data: &str) -> Option<Vec<u8>> {
     let encoded = data.strip_prefix("data:image/png;base64,")?;
-    if encoded.len() % 4 != 0 {
+    let (blocks, []) = encoded.as_bytes().as_chunks::<4>() else {
         return None;
-    }
-    let mut decoded = Vec::with_capacity(encoded.len() / 4 * 3);
-    let mut blocks = encoded.as_bytes().chunks_exact(4).peekable();
+    };
+    let mut decoded = Vec::with_capacity(blocks.len() * 3);
+    let mut blocks = blocks.iter().peekable();
     fn digit(byte: u8) -> Option<u8> {
         match byte {
             b'A'..=b'Z' => Some(byte - b'A'),
@@ -936,6 +936,8 @@ mod tests {
             b"\x89PNG\r\n\x1a\n"
         );
         assert!(png_data_bytes("data:image/png;base64,a===abcdef=").is_none());
+        assert!(png_data_bytes("data:image/png;base64,iVBOR").is_none());
+        assert_eq!(png_data_bytes("data:image/png;base64,QQ==").unwrap(), b"A");
     }
     #[test]
     fn official_map_metadata_covers_the_host_catalogue() {

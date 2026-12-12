@@ -33,7 +33,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use faf_domain::state::guides::{GuidesCommand, GuidesState};
-use faf_domain::state::settings::BrowsingPreferencesPatch;
 use faf_domain::state::training::{
     TrainingCommand, TrainingKind, TrainingQuery, TrainingResource, TrainingSource, TrainingState,
     TrainingStatus, TrainingTopic,
@@ -420,19 +419,9 @@ impl TrainingView {
         if self.remembered_filter.as_deref() == Some(encoded.as_str()) {
             return;
         }
-        let mut filters = self
-            .core
-            .read(cx)
-            .read(|state| state.settings.browsing.remembered_filters.clone());
-        filters.insert(TRAINING_FILTERS.into(), encoded.clone());
-        self.remembered_filter = Some(encoded);
+        self.remembered_filter = Some(encoded.clone());
         self.send(
-            SettingsCommand::PatchBrowsing {
-                patch: Box::new(BrowsingPreferencesPatch {
-                    remembered_filters: Some(filters),
-                    ..Default::default()
-                }),
-            },
+            SettingsCommand::remember_filter(TRAINING_FILTERS, encoded),
             cx,
         );
     }
@@ -1522,7 +1511,7 @@ mod live_tests {
             if rows == 0 {
                 return;
             }
-            for px in bgra.chunks_exact_mut(4) {
+            for px in bgra.as_chunks_mut::<4>().0 {
                 px.swap(0, 2);
                 px[3] = 255;
             }

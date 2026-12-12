@@ -1,7 +1,6 @@
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use faf_domain::state::settings::BrowsingPreferencesPatch;
 use faf_domain::state::tourney::{
     BracketKind, Competition, Prize, ProposalState, RatingGate, SeriesColour, Tourney,
     TourneyCategory, TourneyStatus,
@@ -267,20 +266,10 @@ impl EventList {
             _ => return,
         }
         if group != Group::Past {
-            let remembered_filters = core.read(|state| {
-                let mut filters = state.settings.browsing.remembered_filters.clone();
-                filters.insert(
-                    FOLDED_KEY.into(),
-                    serde_json::json!([self.hide_my_drafts, self.hide_drafts]).to_string(),
-                );
-                filters
-            });
-            core.dispatch(SettingsCommand::PatchBrowsing {
-                patch: Box::new(BrowsingPreferencesPatch {
-                    remembered_filters: Some(remembered_filters),
-                    ..Default::default()
-                }),
-            });
+            core.dispatch(SettingsCommand::remember_filter(
+                FOLDED_KEY,
+                serde_json::json!([self.hide_my_drafts, self.hide_drafts]).to_string(),
+            ));
         }
         self.rebuild(None);
     }

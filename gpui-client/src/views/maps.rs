@@ -516,25 +516,17 @@ impl MapsView {
                 {
                     return;
                 }
-                let mut saved = view
-                    .core
-                    .read(cx)
-                    .read(|state| state.settings.browsing.remembered_filters.clone());
-                for (index, key) in FILTER_KEYS.into_iter().enumerate() {
-                    saved.insert(
-                        key.to_owned(),
-                        view.filters[index].encode(index == 0).to_string(),
-                    );
-                }
-                view.send(
-                    SettingsCommand::PatchBrowsing {
-                        patch: Box::new(BrowsingPreferencesPatch {
-                            remembered_filters: Some(saved),
-                            ..Default::default()
-                        }),
-                    },
-                    cx,
-                );
+                let changes = FILTER_KEYS
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, key)| {
+                        (
+                            key.to_owned(),
+                            Some(view.filters[index].encode(index == 0).to_string()),
+                        )
+                    })
+                    .collect();
+                view.send(SettingsCommand::PatchRememberedFilters { changes }, cx);
             });
         }));
     }

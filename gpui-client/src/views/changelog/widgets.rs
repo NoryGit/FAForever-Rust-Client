@@ -2,7 +2,7 @@
 //! status notice, a badge, the note's header, list rows, and remembering a
 //! list's search the way the filter setting says.
 
-use faf_domain::state::settings::{BrowsingPreferencesPatch, FilterMemory};
+use faf_domain::state::settings::FilterMemory;
 use faf_domain::state::{AppState, SettingsCommand};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputState};
@@ -433,21 +433,14 @@ fn filter_patch(
     state: &AppState,
     edits: std::collections::BTreeMap<String, String>,
 ) -> Option<SettingsCommand> {
-    let saved = &state.settings.browsing.remembered_filters;
-    if state.settings.general.filter_memory != FilterMemory::Restart
-        || edits
-            .iter()
-            .all(|(key, value)| saved.get(key) == Some(value))
-    {
+    if state.settings.general.filter_memory != FilterMemory::Restart || edits.is_empty() {
         return None;
     }
-    let mut filters = saved.clone();
-    filters.extend(edits);
-    Some(SettingsCommand::PatchBrowsing {
-        patch: Box::new(BrowsingPreferencesPatch {
-            remembered_filters: Some(filters),
-            ..Default::default()
-        }),
+    Some(SettingsCommand::PatchRememberedFilters {
+        changes: edits
+            .into_iter()
+            .map(|(key, value)| (key, Some(value)))
+            .collect(),
     })
 }
 
@@ -525,16 +518,17 @@ mod tests {
             .browsing
             .remembered_filters
             .insert(key.into(), "2".into());
-        let Some(SettingsCommand::PatchBrowsing { patch }) = filter_patch(&state, edits.clone())
+        let Some(SettingsCommand::PatchRememberedFilters { changes }) =
+            filter_patch(&state, edits.clone())
         else {
             panic!("expected a changed search");
         };
-        let merged = patch.remembered_filters.unwrap();
-        assert_eq!(merged[key], "2");
-        assert_eq!(merged["changelog.search"], edits["changelog.search"]);
-        state.settings.browsing.remembered_filters = merged;
-        assert!(filter_patch(&state, edits.clone()).is_none());
-        state.settings.browsing.remembered_filters.clear();
+        assert!(!changes.contains_key(key));
+        assert_eq!(
+            changes["changelog.search"].as_ref(),
+            Some(&edits["changelog.search"])
+        );
+        assert!(filter_patch(&state, BTreeMap::new()).is_none());
         state.settings.general.filter_memory = FilterMemory::Never;
         assert!(filter_patch(&state, edits).is_none());
     }

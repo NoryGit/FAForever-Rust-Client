@@ -404,8 +404,10 @@ pub(super) fn opening_pairs(event: &Tourney) -> Vec<(String, String)> {
         return planned.clone();
     }
     teams
-        .chunks_exact(2)
-        .map(|pair| (pair[0].id.clone(), pair[1].id.clone()))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[a, b]| (a.id.clone(), b.id.clone()))
         .collect()
 }
 

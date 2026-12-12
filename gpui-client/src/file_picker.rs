@@ -20,6 +20,7 @@ pub struct Pick {
     /// A folder rather than a file.
     pub folder: bool,
     /// The dialog's title.
+    #[cfg(windows)]
     pub title: String,
     /// Where it opens: a folder, or a file to preselect. Ignored when it no
     /// longer exists.
@@ -31,8 +32,12 @@ pub struct Pick {
 
 impl Pick {
     pub fn file(title: impl Into<String>) -> Self {
+        // GPUI's prompt is a button label, not a dialog title.
+        #[cfg(not(windows))]
+        let _ = title;
         Self {
             folder: false,
+            #[cfg(windows)]
             title: title.into(),
             start: None,
             filters: Vec::new(),
@@ -111,6 +116,7 @@ pub fn pick<V: 'static>(
 
 /// The folder a dialog opens in for `start`, and the file it preselects there:
 /// a folder opens as itself, a file opens in its folder with it selected.
+#[cfg(any(windows, test))]
 fn start_location(start: &std::path::Path) -> Option<(PathBuf, Option<String>)> {
     if start.is_dir() {
         return Some((start.to_path_buf(), None));

@@ -169,6 +169,67 @@ async fn two_quick_patches_to_different_fields_both_survive() {
 }
 
 #[tokio::test]
+async fn remembered_filter_edits_merge_and_clear_only_the_intended_lists() {
+    let (app, saved) = loaded_app(initial_settings()).await;
+    // Each list sends its edit before receiving an event from any other list.
+    for (key, query) in [("maps", "1"), ("mods", "2"), ("play.search", "3")] {
+        app.dispatch(SettingsCommand::remember_filter(key, query.into()).into())
+            .await
+            .unwrap();
+    }
+    until(&app, |_| saved.lock().unwrap().len() >= 3).await;
+    let merged = std::collections::BTreeMap::from([
+        ("maps".to_owned(), "1".to_owned()),
+        ("mods".to_owned(), "2".to_owned()),
+        ("play.search".to_owned(), "3".to_owned()),
+    ]);
+    assert_eq!(app.snapshot().settings.browsing.remembered_filters, merged);
+    assert_eq!(
+        saved
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .browsing
+            .remembered_filters,
+        merged
+    );
+
+    let batch = SettingsCommand::PatchRememberedFilters {
+        changes: [
+            ("maps".into(), None),
+            ("mods".into(), Some("4".into())),
+            ("huge".into(), Some("x".repeat(8193))),
+        ]
+        .into(),
+    };
+    app.dispatch_and_wait(batch.clone().into()).await.unwrap();
+    let filters = app.snapshot().settings.browsing.remembered_filters;
+    assert_eq!(filters.len(), 2);
+    assert_eq!(filters["mods"], "4");
+    assert_eq!(filters["play.search"], "3");
+    app.dispatch_and_wait(batch.into()).await.unwrap();
+    assert_eq!(saved.lock().unwrap().len(), 4, "no save for a no-op");
+
+    app.dispatch_and_wait(SettingsCommand::ClearRememberedFilters.into())
+        .await
+        .unwrap();
+    let remaining = app.snapshot().settings.browsing.remembered_filters;
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining["play.search"], "3");
+    assert_eq!(
+        saved
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .browsing
+            .remembered_filters,
+        remaining
+    );
+}
+
+#[tokio::test]
 async fn a_present_null_clears_an_optional_preference() {
     let (app, _saved) = loaded_app(SettingsState {
         game: GamePreferences {

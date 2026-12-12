@@ -1470,6 +1470,7 @@ export const fr: Partial<Record<MessageKey, Message>> = {
   "settings.appearance.group.motion": "Panneaux au survol et animations",
   "settings.appearance.group.nameColors": "Couleurs des noms",
   "settings.appearance.interfaceScale": "Échelle de l’interface",
+  "settings.appearance.interfaceScaleNativeHint": "Ce réglage concerne uniquement le client standard. La bêta native utilise la mise à l’échelle de votre système.",
   "settings.appearance.tileColumns": "Colonnes des parties personnalisées",
   "settings.appearance.tileColumnsHint": "Tuiles par ligne dans la grille des parties. Auto s'adapte à la fenêtre.",
   "settings.appearance.tileColumnsSqueezed": "À cette taille de fenêtre, chaque tuile fait environ {width} px, trop étroite pour le titre et la ligne du bas. Jusqu'à {fits} tiennent confortablement.",

@@ -10789,6 +10789,12 @@ export type SettingsCommand = { type: "load" } | { type: "setTheme"; payload: {
 } } | { type: "patchEvents"; payload: {
 	patch: EventsPreferencesPatch,
 } } |
+/**  Change only the named lists. A null value removes that list's filter. */
+{ type: "patchRememberedFilters"; payload: {
+	changes: { [key in string]: string | null },
+} } |
+/**  Forget stored filters when leaving restart mode, except the Play list. */
+{ type: "clearRememberedFilters" } |
 /**  Add `value` to one string list (`member`), or remove it. */
 { type: "setListMember"; payload: {
 	list: PreferenceList,

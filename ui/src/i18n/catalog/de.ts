@@ -1575,6 +1575,7 @@ export const de: Partial<Record<MessageKey, Message>> = {
   "settings.appearance.group.motion": "Infofenster und Bewegung",
   "settings.appearance.group.nameColors": "Namensfarben",
   "settings.appearance.interfaceScale": "Oberflächenskalierung",
+  "settings.appearance.interfaceScaleNativeHint": "Diese Einstellung gilt nur für den Standardclient. Die native Beta verwendet die Anzeigeskalierung des Systems.",
   "settings.appearance.tileColumns": "Spalten für benutzerdefinierte Spiele",
   "settings.appearance.tileColumnsHint": "Kacheln pro Zeile im Spiele-Raster. Auto passt sich dem Fenster an.",
   "settings.appearance.tileColumnsSqueezed": "Bei dieser Fenstergröße ist jede Kachel etwa {width} px breit, zu schmal für Titel und untere Zeile. Bequem passen bis zu {fits}.",

@@ -1544,6 +1544,7 @@ export const ru: Partial<Record<MessageKey, Message>> = {
   "settings.appearance.group.motion": "Панели при наведении и анимация",
   "settings.appearance.group.nameColors": "Цвета имён",
   "settings.appearance.interfaceScale": "Масштаб интерфейса",
+  "settings.appearance.interfaceScaleNativeHint": "Эта настройка действует только в стандартном клиенте. Нативная бета-версия использует системный масштаб экрана.",
   "settings.appearance.tileColumns": "Колонки пользовательских игр",
   "settings.appearance.tileColumnsHint": "Авто подстраивается под ширину окна.",
   "settings.appearance.tileColumnsSqueezed": "При таком размере окна ширина каждой плитки около {width} px: слишком узко для названия и нижней строки. Удобно помещается до {fits}.",

@@ -1885,6 +1885,7 @@ export const en = {
   "settings.appearance.group.motion": "Hover panels and motion",
   "settings.appearance.group.nameColors": "Name colors",
   "settings.appearance.interfaceScale": "Interface scale",
+  "settings.appearance.interfaceScaleNativeHint": "This setting only affects the standard client. The native beta uses your system’s display scale.",
   "settings.appearance.tileColumns": "Custom games columns",
   "settings.appearance.tileColumnsHint": "Tiles per row in the custom games grid. Auto fits the window.",
   "settings.appearance.tileColumnsSqueezed": "At this window size each tile is about {width} px wide, too narrow for its title and bottom line. Up to {fits} fit comfortably.",

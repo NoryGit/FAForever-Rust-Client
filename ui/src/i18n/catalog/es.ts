@@ -1469,6 +1469,7 @@ export const es: Partial<Record<MessageKey, Message>> = {
   "settings.appearance.group.motion": "Paneles al pasar el cursor y animaciones",
   "settings.appearance.group.nameColors": "Colores de los nombres",
   "settings.appearance.interfaceScale": "Escala de la interfaz",
+  "settings.appearance.interfaceScaleNativeHint": "Este ajuste solo afecta al cliente estándar. La beta nativa usa la escala de pantalla del sistema.",
   "settings.appearance.tileColumns": "Columnas de partidas personalizadas",
   "settings.appearance.tileColumnsHint": "Mosaicos por fila en la cuadrícula de partidas. Auto se ajusta a la ventana.",
   "settings.appearance.tileColumnsSqueezed": "Con este tamaño de ventana cada mosaico mide unos {width} px, demasiado estrecho para el título y la línea inferior. Caben cómodamente hasta {fits}.",

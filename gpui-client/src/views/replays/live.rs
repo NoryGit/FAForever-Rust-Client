@@ -158,19 +158,8 @@ impl Live {
         let Ok(encoded) = serde_json::to_string(&self.filters) else {
             return;
         };
-        let saved = core.read(cx).read(|state| {
-            let saved = &state.settings.browsing.remembered_filters;
-            (saved.get(FILTER_KEY) != Some(&encoded)).then(|| saved.clone())
-        });
-        if let Some(mut saved) = saved {
-            saved.insert(FILTER_KEY.to_owned(), encoded);
-            core.read(cx).dispatch(SettingsCommand::PatchBrowsing {
-                patch: Box::new(BrowsingPreferencesPatch {
-                    remembered_filters: Some(saved),
-                    ..Default::default()
-                }),
-            });
-        }
+        core.read(cx)
+            .dispatch(SettingsCommand::remember_filter(FILTER_KEY, encoded));
     }
 
     pub fn queue_lookup(&mut self, uid: i32, cx: &mut Context<ReplaysView>) {
