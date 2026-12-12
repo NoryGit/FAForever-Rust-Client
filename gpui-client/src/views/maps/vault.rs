@@ -455,11 +455,35 @@ pub(in crate::views) fn field_multi_select(
     active: bool,
     cx: &App,
 ) -> Button {
-    let value = value.into();
-    let colors = tokens(cx);
-    crate::controls::button(id)
+    multi_select_trigger(id, value.into(), active, px(13.), cx)
         .w_full()
         .h(FIELD_HEIGHT)
+}
+
+/// The same trigger for a toolbar, as `.multi-select.is-inline`: 140 to 220
+/// px wide, 32 px tall, 12 px text, with its label beside it rather than
+/// above.
+pub(in crate::views) fn inline_multi_select(
+    id: impl Into<ElementId>,
+    value: impl Into<SharedString>,
+    active: bool,
+    cx: &App,
+) -> Button {
+    multi_select_trigger(id, value.into(), active, px(12.), cx)
+        .min_w(px(140.))
+        .max_w(px(220.))
+        .h(px(32.))
+}
+
+fn multi_select_trigger(
+    id: impl Into<ElementId>,
+    value: SharedString,
+    active: bool,
+    text_size: Pixels,
+    cx: &App,
+) -> Button {
+    let colors = tokens(cx);
+    crate::controls::button(id)
         .bg(colors.bg)
         .border_color(match active {
             true => colors.border_strong,
@@ -475,7 +499,7 @@ pub(in crate::views) fn field_multi_select(
                 .items_center()
                 .justify_between()
                 .gap(colors.space(2))
-                .child(div().min_w_0().truncate().text_size(px(13.)).child(value))
+                .child(div().min_w_0().truncate().text_size(text_size).child(value))
                 .child(crate::theme::icon("filter").size(px(13.)).flex_none()),
         )
 }

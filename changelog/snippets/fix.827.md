@@ -2,3 +2,4 @@
 - In the native beta, arrow keys move between map pool brackets, tournament sections, tournament chat rooms and the host map tabs.
 - Error messages in the native beta read the same in every window and show only a file's name, not its whole path.
 - With Settings, Appearance, "Interface density" on Compact, the native beta keeps buttons and fields at their full height.
+- In the native beta, the filters in Replay Insights show their label beside the field and a filter icon, as in the standard client.

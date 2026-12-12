@@ -855,6 +855,7 @@ impl ReplayInsightsDialog {
                         cx.notify();
                     });
                 },
+                cx,
             ));
         }
 
@@ -1445,6 +1446,7 @@ impl ReplayInsightsDialog {
                     cx.notify();
                 });
             },
+            cx,
         );
 
         let kind_options: Vec<(String, String, Option<String>)> = EVENT_KINDS
@@ -1472,6 +1474,7 @@ impl ReplayInsightsDialog {
                     cx.notify();
                 });
             },
+            cx,
         );
 
         let teams_toggle = Checkbox::new("replay-events-show-teams")
@@ -2217,6 +2220,7 @@ fn multi_select_popover(
     options: Vec<(String, String, Option<String>)>,
     selected: Vec<String>,
     on_change: impl Fn(Vec<String>, &mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> AnyElement {
     let summary = if selected.is_empty() {
         any_label
@@ -2229,16 +2233,24 @@ fn multi_select_popover(
     } else {
         t_count("designSystem.multiSelect.count", selected.len() as i64)
     };
-    let trigger = crate::controls::button(SharedString::from(format!("{id}-trigger")))
-        .h(px(32.))
-        .accessibility_label(format!("{label}: {summary}"))
-        .label(format!("{label}: {summary}"))
-        .dropdown_caret(true)
-        .font_weight(FontWeight::NORMAL);
+    let trigger = vault::inline_multi_select(
+        SharedString::from(format!("{id}-trigger")),
+        summary.clone(),
+        !selected.is_empty(),
+        cx,
+    )
+    .accessibility_label(format!("{label}: {summary}"));
+    // The label beside the trigger in muted sentence case, as
+    // `.multi-select.is-inline > .search-panel-label`.
+    let label = div()
+        .flex_none()
+        .text_size(px(12.))
+        .text_color(tokens(cx).muted)
+        .child(label);
 
     let on_change = Rc::new(on_change);
-    Popover::new(id)
-        .anchor(Anchor::TopLeft)
+    let popover = Popover::new(id)
+        .anchor(Anchor::TopRight)
         .trigger(trigger)
         .content(move |_, _, cx| {
             let colors = tokens(cx).clone();
@@ -2313,7 +2325,13 @@ fn multi_select_popover(
                     )
                 })
                 .into_any_element()
-        })
+        });
+    div()
+        .flex()
+        .items_center()
+        .gap(tokens(cx).space(2))
+        .child(label)
+        .child(popover)
         .into_any_element()
 }
 
