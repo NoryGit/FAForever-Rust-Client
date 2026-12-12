@@ -1,0 +1,1 @@
+- Settings, Game can start Forged Alliance through the FAF debugger, which writes more detail about a crash into the game log (Windows).

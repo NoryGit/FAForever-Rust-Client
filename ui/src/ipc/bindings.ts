@@ -3790,6 +3790,17 @@ export type GamePreferences = {
 	 *  `ForceAffinity = "true"`. On by default, as in both reference clients.
 	 */
 	forceAffinity?: boolean,
+	/**
+	 *  Start Forged Alliance through FAF's debugger, FADeepProbe, which adds
+	 *  what it learns about a crash to the game's log (the Java client's
+	 *  "Use FAF Debugger when starting Forged Alliance").
+	 *
+	 *  The debugger is downloaded from FAForever's own GitHub releases when
+	 *  this is switched on, into the client's data folder. A launch with this
+	 *  on and no debugger on disk starts the game directly, as the Java client
+	 *  does. Off by default: it is a diagnostic aid. Windows only.
+	 */
+	fafDebugger?: boolean,
 };
 
 /**
@@ -3817,6 +3828,7 @@ export type GamePreferencesPatch = {
 	companions?: CompanionProgram[],
 	autoUpdateMapAndMods?: boolean,
 	forceAffinity?: boolean,
+	fafDebugger?: boolean,
 };
 
 export type GeneralPreferences = {

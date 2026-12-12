@@ -469,6 +469,10 @@ fn launch_change(patch: &GamePreferencesPatch, current: &GamePreferences) -> Opt
         allow_multiple_instances: _,
         auto_update_map_and_mods: _,
         force_affinity: _,
+        // Puts a program into the launch, but never one the page names: only
+        // the FAF debugger, downloaded from FAForever's own releases into a
+        // fixed path (`faf_app::infra::fa_debugger`).
+        faf_debugger: _,
     } = patch;
     let wrapper = launch_wrapper
         .as_deref()

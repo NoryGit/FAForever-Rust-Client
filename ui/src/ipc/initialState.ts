@@ -952,7 +952,8 @@ export const INITIAL_STATE: AppState = {
       "allowMultipleInstances": false,
       "companions": [],
       "autoUpdateMapAndMods": false,
-      "forceAffinity": true
+      "forceAffinity": true,
+      "fafDebugger": false
     },
     "discord": {
       "enabled": true,

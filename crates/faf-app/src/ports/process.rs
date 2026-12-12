@@ -266,6 +266,11 @@ pub trait ProcessPort: Send + Sync {
     /// defaulted to nothing for a launcher that starts no process.
     fn set_borderless_window(&self, _enabled: bool) {}
 
+    /// Whether the next launches go through FAF's debugger, FADeepProbe
+    /// (Settings, Game). Read at each launch, and defaulted to nothing for a
+    /// launcher that starts no process.
+    fn set_faf_debugger(&self, _enabled: bool) {}
+
     /// Whether the next launches may start beside a Forged Alliance this
     /// launcher already runs (Settings, Game, "Allow multiple instances"):
     /// another replay beside an open replay, "Play offline" or a tutorial
