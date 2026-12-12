@@ -25,7 +25,7 @@ use gpui_kit::component::{Disableable, Selectable};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-use crate::core::{Core, Slice, StateChanged};
+use crate::core::{Core, HeldChanges, Slice, StateChanged};
 use crate::i18n::{t, t_args};
 use crate::theme::{icon, tokens};
 
@@ -77,7 +77,7 @@ pub(super) struct CoopView {
     art: PreviewCache,
     foes: HashSet<String>,
     visible: bool,
-    dirty_slices: std::collections::BTreeSet<Slice>,
+    held: HeldChanges,
     filter_dirty: bool,
     _subscriptions: [Subscription; 2],
 }
@@ -125,7 +125,7 @@ impl CoopView {
             art: PreviewCache::default(),
             foes: HashSet::new(),
             visible: true,
-            dirty_slices: std::collections::BTreeSet::new(),
+            held: HeldChanges::default(),
             filter_dirty: false,
             _subscriptions: [search_sub, core_sub],
         };
@@ -175,9 +175,8 @@ impl CoopView {
         self.visible = visible;
         if visible {
             let mut changed = false;
-            if !self.dirty_slices.is_empty() {
-                let slices = std::mem::take(&mut self.dirty_slices);
-                self.refresh(&StateChanged(slices), cx);
+            if let Some(held) = self.held.take() {
+                self.refresh(&held, cx);
                 changed = true;
             }
             if self.filter_dirty {
@@ -193,19 +192,7 @@ impl CoopView {
 
     fn refresh(&mut self, event: &StateChanged, cx: &mut Context<Self>) {
         if !self.visible {
-            for slice in [
-                Slice::Coop,
-                Slice::Lobby,
-                Slice::Maps,
-                Slice::Social,
-                Slice::Settings,
-                Slice::MapGenerator,
-                Slice::Install,
-            ] {
-                if event.touches(slice) {
-                    self.dirty_slices.insert(slice);
-                }
-            }
+            self.held.hold(event);
             return;
         }
         let coop = event.touches(Slice::Coop);
