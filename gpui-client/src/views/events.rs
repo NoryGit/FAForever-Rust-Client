@@ -624,7 +624,10 @@ impl EventsView {
             return None;
         };
         let colors = tokens(cx).clone();
-        let message = t_args("events.failed", &[("reason", reason)]);
+        let message = t_args(
+            "events.failed",
+            &[("reason", &crate::errors::plain_error(reason))],
+        );
         Some(
             div()
                 .id("events-failed")

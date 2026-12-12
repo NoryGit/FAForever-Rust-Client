@@ -4,3 +4,4 @@
 - With Settings, Appearance, "Interface density" on Compact, the native beta keeps buttons and fields at their full height.
 - In the native beta, the filters in Replay Insights show their label beside the field and a filter icon, as in the standard client.
 - In the native beta, Leaderboard update times and player card dates are written as in the standard client.
+- In the native beta, failed joins, mod and map operations, Events and Training describe the error in plain words.

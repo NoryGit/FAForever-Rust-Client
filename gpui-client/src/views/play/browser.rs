@@ -1751,9 +1751,10 @@ impl PlayView {
             })
             .collect::<Vec<_>>();
         let reason = match &self.join {
-            JoinState::Failed { id: failed, reason } if *failed == id => {
-                Some(t_args("lobby.details.joinFailed", &[("reason", reason)]))
-            }
+            JoinState::Failed { id: failed, reason } if *failed == id => Some(t_args(
+                "lobby.details.joinFailed",
+                &[("reason", &crate::errors::plain_error(reason))],
+            )),
             _ => self
                 .join_block(game)
                 .filter(|key| *key == "lobby.details.alreadyInGame")

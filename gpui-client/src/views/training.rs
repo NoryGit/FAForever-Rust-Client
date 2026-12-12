@@ -742,7 +742,10 @@ impl TrainingView {
         Some(
             ui::state_line(
                 "training-failed",
-                t_args("training.loadFailed", &[("reason", reason)]),
+                t_args(
+                    "training.loadFailed",
+                    &[("reason", &crate::errors::plain_error(reason))],
+                ),
                 &colors,
             )
             .role(Role::Alert)

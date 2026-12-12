@@ -105,7 +105,10 @@ impl MapsView {
         }
         if let MapInstallStatus::Failed { reason } = &self.install {
             notices.push(notice(
-                t_args("maps.vault.operationFailed", &[("reason", reason)]),
+                t_args(
+                    "maps.vault.operationFailed",
+                    &[("reason", &crate::errors::plain_error(reason))],
+                ),
                 true,
                 None,
                 cx,
@@ -1276,19 +1279,30 @@ impl MapsView {
                                 ))
                             })
                             .when(mine || map.hidden, |row| {
-                                row.child(vault::tag_badge(
-                                    t(if map.hidden {
-                                        "maps.vault.withdrawn"
-                                    } else {
-                                        "maps.vault.listed"
-                                    }),
-                                    if map.hidden {
-                                        vault::TagTone::Danger
-                                    } else {
-                                        vault::TagTone::Neutral
-                                    },
-                                    cx,
-                                ))
+                                let in_vault = t("maps.vault.inVault");
+                                row.child(
+                                    div()
+                                        .id(SharedString::from(format!("map-listing-{folder}")))
+                                        .tooltip(move |window, cx| {
+                                            gpui_kit::component::tooltip::Tooltip::new(
+                                                in_vault.clone(),
+                                            )
+                                            .build(window, cx)
+                                        })
+                                        .child(vault::tag_badge(
+                                            t(if map.hidden {
+                                                "maps.vault.withdrawn"
+                                            } else {
+                                                "maps.vault.listed"
+                                            }),
+                                            if map.hidden {
+                                                vault::TagTone::Danger
+                                            } else {
+                                                vault::TagTone::Neutral
+                                            },
+                                            cx,
+                                        )),
+                                )
                             }),
                     ),
             )

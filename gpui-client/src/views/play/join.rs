@@ -422,7 +422,10 @@ impl PlayView {
                 Some("lobby.joinProgress.title"),
             ),
             JoinState::Failed { reason, .. } | JoinState::LaunchFailed { reason } => (
-                t_args("status.join.failed", &[("reason", reason)]),
+                t_args(
+                    "status.join.failed",
+                    &[("reason", &crate::errors::plain_error(reason))],
+                ),
                 true,
                 None,
             ),

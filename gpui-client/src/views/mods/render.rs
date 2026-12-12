@@ -709,7 +709,10 @@ impl ModsView {
             parts.push(
                 status_text(
                     "mod-install-status",
-                    t_args("mods.vault.installFailed", &[("reason", reason)]),
+                    t_args(
+                        "mods.vault.installFailed",
+                        &[("reason", &crate::errors::plain_error(reason))],
+                    ),
                     true,
                     cx,
                 )
@@ -720,7 +723,10 @@ impl ModsView {
             parts.push(
                 status_text(
                     "mod-toggle-status",
-                    t_args("mods.vault.toggleFailed", &[("reason", reason)]),
+                    t_args(
+                        "mods.vault.toggleFailed",
+                        &[("reason", &crate::errors::plain_error(reason))],
+                    ),
                     true,
                     cx,
                 )
