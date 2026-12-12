@@ -5452,8 +5452,6 @@ export const de: Partial<Record<MessageKey, Message>> = {
   "replays.live.slots": { one: "{count} Platz", other: "{count} Plätze" },
   "replays.live.showing": "{shown} von {matching} passenden laufenden Spielen ({total} insgesamt)",
   "replays.live.showMore": "{count} weitere anzeigen",
-  "replays.filters.dateFloor": "Eine gefilterte Suche ohne Startdatum reicht nur drei Monate zurück. Setze \"Gespielt nach\", um weiter zurückzugehen.",
-  "replays.filters.dateFloorWithPlayer": "Eine gefilterte Suche ohne Startdatum reicht nur sechs Monate zurück. Setze \"Gespielt nach\", um weiter zurückzugehen.",
   "lobby.mapPool.ratingBelow": "Rating unter {rating}",
   "lobby.mapPool.ratingAbove": "Rating über {rating}",
   "lobby.mapPool.ratingBetween": "Rating {from} bis {to}",

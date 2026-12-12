@@ -3572,8 +3572,6 @@ export const ru: Partial<Record<MessageKey, Message>> = {
   "replays.live.slots": { one: "{count} слот", few: "{count} слота", many: "{count} слотов", other: "{count} слота" },
   "replays.live.showing": "Показано {shown} из {matching} подходящих идущих игр (всего {total})",
   "replays.live.showMore": "Показать ещё {count}",
-  "replays.filters.dateFloor": "Поиск с фильтрами и без даты начала охватывает только три последних месяца. Задайте «Сыграно после», чтобы искать глубже.",
-  "replays.filters.dateFloorWithPlayer": "Поиск с фильтрами и без даты начала охватывает только шесть последних месяцев. Задайте «Сыграно после», чтобы искать глубже.",
   "replays.filters.playerCount": "Игроков в игре",
   "replays.filters.localFilterNote": "Количество участвовавших игроков применяется уже после загрузки каждой страницы, потому что API не умеет их считать. Клиент читает вперёд, чтобы заполнить страницу, поэтому с этим фильтром поиск идёт дольше, а общее число результатов может остаться неизвестным.",
   "replays.vault.resultCount": "Показано {shown} · найдено реплеев: {total} · страниц: {pages}",

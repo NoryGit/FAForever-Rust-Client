@@ -3081,8 +3081,6 @@ export const fr: Partial<Record<MessageKey, Message>> = {
   "replays.live.slots": { one: "{count} place", other: "{count} places" },
   "replays.live.showing": "{shown} sur {matching} parties en cours correspondantes ({total} au total)",
   "replays.live.showMore": "Afficher {count} de plus",
-  "replays.filters.dateFloor": "Une recherche filtrée sans date de début ne remonte que trois mois en arrière. Réglez \"Jouée après\" pour aller plus loin.",
-  "replays.filters.dateFloorWithPlayer": "Une recherche filtrée sans date de début ne remonte que six mois en arrière. Réglez \"Jouée après\" pour aller plus loin.",
   "replays.filters.playerCount": "Joueurs dans la partie",
   "replays.filters.localFilterNote": "Le nombre de joueurs ayant participé est appliqué après le chargement de chaque page, parce que l'API ne sait pas les compter. Le client lit en avance pour remplir la page : une recherche avec ce filtre prend donc plus de temps et son total peut rester inconnu.",
   "replays.vault.resultCount": "{shown} affichés · {total} replays trouvés · {pages} pages",

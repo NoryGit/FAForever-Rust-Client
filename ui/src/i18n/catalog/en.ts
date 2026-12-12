@@ -1468,8 +1468,6 @@ export const en = {
   "replays.live.friendsOnly": "Games with friends",
 
   // Advanced vault filters.
-  "replays.filters.dateFloor": "A filtered search with no start date only looks back three months. Set \"Played after\" to search further back.",
-  "replays.filters.dateFloorWithPlayer": "A filtered search with no start date only looks back six months. Set \"Played after\" to search further back.",
   "replays.filters.duration": "Duration",
   "replays.filters.reviewScore": "Review score",
   "replays.filters.mapSlots": "Map slots",
