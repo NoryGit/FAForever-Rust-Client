@@ -48,7 +48,7 @@ const STABLE: Duration = Duration::from_secs(60);
 const PUBLISH_EVERY: Duration = Duration::from_millis(750);
 
 pub fn spawn(ctx: Arc<ServiceCtx>, sink: EventSink) {
-    let events = sink.subscribe();
+    let events = sink.subscribe_shared();
     tokio::spawn(async move { run(ctx, sink, events).await });
 }
 
@@ -58,13 +58,13 @@ fn wanted(state: &AppState) -> bool {
 }
 
 /// Wait for the next event; false once the event stream has closed.
-async fn next_event(events: &mut Receiver<AppEvent>) -> bool {
+async fn next_event(events: &mut Receiver<Arc<AppEvent>>) -> bool {
     !matches!(events.recv().await, Err(RecvError::Closed))
 }
 
 /// Sleep for `wait`, unless the link stops being wanted first. False once the
 /// event stream has closed.
-async fn pause(wait: Duration, events: &mut Receiver<AppEvent>, sink: &EventSink) -> bool {
+async fn pause(wait: Duration, events: &mut Receiver<Arc<AppEvent>>, sink: &EventSink) -> bool {
     let deadline = tokio::time::sleep(wait);
     tokio::pin!(deadline);
     loop {
@@ -90,7 +90,7 @@ enum Ended {
     Closed,
 }
 
-async fn run(ctx: Arc<ServiceCtx>, sink: EventSink, mut events: Receiver<AppEvent>) {
+async fn run(ctx: Arc<ServiceCtx>, sink: EventSink, mut events: Receiver<Arc<AppEvent>>) {
     let mut attempt = 0usize;
     // Said once each time the link is turned on, so the player knows it works.
     let mut announced = false;
@@ -204,7 +204,7 @@ fn affects_view(event: &AppEvent) -> bool {
 async fn serve(
     ctx: &Arc<ServiceCtx>,
     sink: &EventSink,
-    events: &mut Receiver<AppEvent>,
+    events: &mut Receiver<Arc<AppEvent>>,
     mut session: WebLinkSession,
 ) -> Ended {
     let mut browsers = session.browsers;

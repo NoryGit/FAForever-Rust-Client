@@ -453,7 +453,14 @@ pub fn attach_bytes(file_name: &str, bytes: Vec<u8>) -> Result<Attachment, Attac
 
 /// Read a local file from disk and attach it.
 pub fn attach_path(path: &Path) -> Result<Attachment, AttachProblem> {
-    let bytes = std::fs::read(path).map_err(|_| AttachProblem::Type)?;
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| {
+            file.take(MAX_IMAGE_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)
+        })
+        .map_err(|_| AttachProblem::Type)?;
     let file_name = path
         .file_name()
         .and_then(|n| n.to_str())

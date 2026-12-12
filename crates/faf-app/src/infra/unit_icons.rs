@@ -236,8 +236,23 @@ fn held() -> &'static Mutex<Held> {
 /// The pictures of the install whose executable is `game_path`, read once
 /// per install and kept for the session.
 pub fn unit_icons(game_path: &str) -> UnitIconNames {
+    let catalog = catalog_for(game_path);
+    UnitIconNames {
+        units: catalog.units.clone(),
+        strategic: catalog.strategic.clone(),
+    }
+}
+
+/// Read one icon from a specific install without copying the name lists or
+/// racing a change of install between selecting the catalogue and decoding.
+pub fn icon_png_for(game_path: &str, name: &str) -> Option<Vec<u8>> {
+    let picture = Picture::parse(name)?;
+    catalog_for(game_path).png(picture)
+}
+
+fn catalog_for(game_path: &str) -> Arc<Catalog> {
     let mut held = held().lock().unwrap_or_else(PoisonError::into_inner);
-    let catalog = match held.as_ref() {
+    match held.as_ref() {
         Some((path, catalog)) if path == game_path => catalog.clone(),
         _ => {
             let install = install_dir_of(game_path);
@@ -257,10 +272,6 @@ pub fn unit_icons(game_path: &str) -> UnitIconNames {
             }
             catalog
         }
-    };
-    UnitIconNames {
-        units: catalog.units.clone(),
-        strategic: catalog.strategic.clone(),
     }
 }
 

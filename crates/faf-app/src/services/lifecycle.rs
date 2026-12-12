@@ -91,7 +91,7 @@ fn account_view(state: &AppState, context: &LifecycleContext) -> Option<AccountV
 /// Subscribe before spawning, then inspect current state on each relevant
 /// wakeup. Missed events cannot lose a party change or a connection epoch.
 pub(crate) fn spawn(ctx: Arc<ServiceCtx>, sink: EventSink) {
-    let mut events = sink.subscribe();
+    let mut events = sink.subscribe_shared();
     tokio::spawn(async move {
         let mut account: Option<CancellationToken> = None;
         let mut joined: Option<String> = None;
@@ -140,7 +140,7 @@ pub(crate) fn spawn(ctx: Arc<ServiceCtx>, sink: EventSink) {
                 joined = None;
             }
             loop {
-                match events.recv().await {
+                match events.recv().await.as_deref() {
                     Ok(AppEvent::Auth(_) | AppEvent::Lobby(_) | AppEvent::Social(_))
                     | Ok(AppEvent::Chat(
                         ChatEvent::Connected { .. }

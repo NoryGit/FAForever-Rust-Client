@@ -1,6 +1,6 @@
 # Native GPUI frontend
 
-A second, native frontend for the FAForever Rust Client, built with [GPUI](https://gpui.rs) on the unchanged `faf-app` core. It covers every tab of the current client and runs against the live FAF services. The Tauri client stays the shipped product; this one ships beside it as a beta.
+A second, native frontend for the FAForever Rust Client, built with [GPUI](https://gpui.rs) on the shared `faf-app` core. It covers every tab of the current client and runs against the live FAF services. The Tauri client stays the shipped product; this one ships beside it as a beta.
 
 This folder is a Cargo workspace of its own, with its own `Cargo.lock` and `target/`. It is not part of the root workspace. CI builds and tests it on Windows and Linux in its own job (`gpui` in `.github/workflows/ci.yml`).
 

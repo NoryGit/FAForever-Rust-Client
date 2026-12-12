@@ -85,9 +85,10 @@ pub struct ServiceCtx {
 pub struct EventSink {
     state: Arc<RwLock<AppState>>,
     tx: broadcast::Sender<AppEvent>,
+    shared_tx: broadcast::Sender<Arc<AppEvent>>,
     versioned_tx: broadcast::Sender<VersionedEvent>,
     revision: Arc<AtomicU64>,
-    /// Serialises delivery, so that revision N is on both channels before
+    /// Serialises delivery, so that revision N is on all channels before
     /// N+1 is handed out. Held by [`EventSink::emit`] across the whole
     /// operation; never taken by a reader. See the note on `emit`.
     send_order: Arc<Mutex<()>>,
@@ -247,7 +248,7 @@ impl EventSink {
             return None;
         }
         let started = std::time::Instant::now();
-        let (revision, update, next_account) = {
+        let (revision, projection, next_account) = {
             let mut guard = write_state(&self.state, &self.revision);
             faf_domain::reduce(&mut guard, &event);
             self.lifecycle.observe(&event);
@@ -260,12 +261,16 @@ impl EventSink {
             } else {
                 None
             };
-            let update = faf_domain::frontend::FrontendUpdate::capture(&guard, &event);
+            // The mirror subscribes under the state read guard. A subscriber
+            // arriving after this check will get this revision in its snapshot.
+            // Keep Some(None): a compact delta still needs a versioned send.
+            let projection = (self.versioned_tx.receiver_count() != 0)
+                .then(|| faf_domain::frontend::FrontendUpdate::capture(&guard, &event));
             let revision = self
                 .revision
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
                 .wrapping_add(1);
-            (revision, update, next_account)
+            (revision, projection, next_account)
         };
         // Every reader and every other emitter waits for this, so a reducer
         // that has become expensive at a populated catalogue should say so.
@@ -277,18 +282,23 @@ impl EventSink {
                 "reducing an event held the state write lock this long"
             );
         }
-        // Err only means "no subscribers yet": fine to ignore. The clone is
-        // skipped when nobody is listening on the plain stream, because some
-        // events carry the whole player directory and this would otherwise
-        // deep copy it for a channel with no receiver.
-        if self.tx.receiver_count() > 0 {
+        // Owned subscribers retain the original API. Services and native views
+        // share one allocation, even for a whole catalogue or replay analysis.
+        if self.tx.receiver_count() != 0 {
             let _ = self.tx.send(event.clone());
         }
-        let _ = self.versioned_tx.send(VersionedEvent {
-            revision,
-            event,
-            update,
-        });
+        if let Some(update) = projection {
+            if self.shared_tx.receiver_count() != 0 {
+                let _ = self.shared_tx.send(Arc::new(event.clone()));
+            }
+            let _ = self.versioned_tx.send(VersionedEvent {
+                revision,
+                event,
+                update,
+            });
+        } else if self.shared_tx.receiver_count() != 0 {
+            let _ = self.shared_tx.send(Arc::new(event));
+        }
         next_account
     }
 
@@ -326,6 +336,11 @@ impl EventSink {
     pub fn subscribe(&self) -> broadcast::Receiver<AppEvent> {
         self.tx.subscribe()
     }
+
+    /// Observe events without copying the payload for each reader.
+    pub(crate) fn subscribe_shared(&self) -> broadcast::Receiver<Arc<AppEvent>> {
+        self.shared_tx.subscribe()
+    }
 }
 
 /// Handle to the application core. Created once, shared (behind `Arc`) by the shell.
@@ -338,6 +353,7 @@ pub struct App {
     /// See [`ReleaseOrder`].
     order: Arc<ReleaseOrder>,
     event_tx: broadcast::Sender<AppEvent>,
+    shared_tx: broadcast::Sender<Arc<AppEvent>>,
     versioned_event_tx: broadcast::Sender<VersionedEvent>,
     revision: Arc<AtomicU64>,
     account: Arc<Mutex<CancellationToken>>,
@@ -430,6 +446,7 @@ impl App {
     pub fn new(backend_version: impl Into<String>, ports: Ports) -> (Self, AppLoop) {
         let state = Arc::new(RwLock::new(AppState::default()));
         let (event_tx, _) = broadcast::channel::<AppEvent>(256);
+        let (shared_tx, _) = broadcast::channel(256);
         // Four times the plain stream's room. A receiver that falls behind on
         // this one does not merely miss events: the mirror reads a revision
         // gap as corruption and asks for a whole `AppState` back, which is
@@ -451,6 +468,7 @@ impl App {
         let sink = EventSink {
             state: state.clone(),
             tx: event_tx.clone(),
+            shared_tx: shared_tx.clone(),
             versioned_tx: versioned_event_tx.clone(),
             revision: revision.clone(),
             send_order: send_order.clone(),
@@ -496,6 +514,7 @@ impl App {
             urgent_tx,
             order: order.clone(),
             event_tx,
+            shared_tx,
             versioned_event_tx,
             revision,
             process,
@@ -581,6 +600,11 @@ impl App {
     /// Subscribe to the event stream (the Tauri shell forwards this to the frontend).
     pub fn subscribe(&self) -> broadcast::Receiver<AppEvent> {
         self.event_tx.subscribe()
+    }
+
+    /// Observe events without copying the payload for each reader.
+    pub fn subscribe_shared(&self) -> broadcast::Receiver<Arc<AppEvent>> {
+        self.shared_tx.subscribe()
     }
 
     /// Atomically subscribe at the event-stream tail and clone the state at
@@ -1103,6 +1127,41 @@ mod tests {
     use faf_domain::state::{ConnectionStatus, SessionCommand, SessionEvent};
 
     use super::*;
+
+    #[test]
+    fn native_and_service_observers_share_events_across_mirror_subscription() {
+        let (app, app_loop) = App::new("test", crate::infra::fake_ports());
+        let sink = &app_loop.sink;
+        let mut native = app.subscribe_shared();
+        let mut service = sink.subscribe_shared();
+        sink.emit(SessionEvent::Connecting);
+        assert!(Arc::ptr_eq(
+            &native.try_recv().unwrap(),
+            &service.try_recv().unwrap()
+        ));
+        let (mut mirror, snapshot) = app.subscribe_versioned_with_snapshot();
+        assert_eq!(snapshot.revision, 1);
+        assert_eq!(snapshot.state.session.status, ConnectionStatus::Connecting);
+        let mut plain = app.subscribe();
+        sink.emit(SessionEvent::Connecting);
+        let delivered = mirror.try_recv().unwrap();
+        assert_eq!(delivered.revision, snapshot.revision + 1);
+        assert!(delivered.update.is_some());
+        assert_eq!(plain.try_recv().unwrap(), delivered.event);
+        let shared = native.try_recv().unwrap();
+        assert_eq!(*shared, delivered.event);
+        assert!(Arc::ptr_eq(&shared, &service.try_recv().unwrap()));
+        sink.emit(faf_domain::state::ChatEvent::Disconnected);
+        let delta = mirror.try_recv().unwrap();
+        assert_eq!(delta.revision, snapshot.revision + 2);
+        assert!(delta.update.is_none());
+        assert_eq!(plain.try_recv().unwrap(), delta.event);
+        assert_eq!(*native.try_recv().unwrap(), delta.event);
+        drop(mirror);
+        sink.emit(SessionEvent::Connecting);
+        assert_eq!(app.versioned_snapshot().revision, snapshot.revision + 3);
+        assert_eq!(plain.try_recv().unwrap(), *native.try_recv().unwrap());
+    }
 
     #[test]
     fn account_isolation_clears_activity_and_rejects_late_events() {

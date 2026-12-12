@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use faf_domain::protocol::unit_history::{UnitKind, UnitSummary};
 use faf_domain::state::ReplayAnalysis;
@@ -75,7 +76,7 @@ type PlayerBuildSide = (
 #[derive(Default)]
 pub(super) struct BuildOrderState {
     source_key: Option<String>,
-    analysis: std::rc::Weak<ReplayAnalysis>,
+    analysis: std::sync::Weak<ReplayAnalysis>,
     units: std::rc::Weak<Vec<UnitSummary>>,
     catalogue: Rc<UnitCatalogue>,
     players: Vec<super::model::AnalysedPlayer>,
@@ -89,15 +90,15 @@ pub(super) struct BuildOrderState {
 }
 
 impl BuildOrderState {
-    fn sync(&mut self, analysis: &Rc<ReplayAnalysis>, units: &Rc<Vec<UnitSummary>>) {
-        // The dialog replaces the Rc on content change, even for the same replay key.
+    fn sync(&mut self, analysis: &Arc<ReplayAnalysis>, units: &Rc<Vec<UnitSummary>>) {
+        // Both inputs get fresh allocations on replacement, even for the same replay key.
         if !self.units.ptr_eq(&Rc::downgrade(units)) {
             self.units = Rc::downgrade(units);
             self.catalogue = Rc::new(unit_catalogue(units));
             self.sides.clear();
         }
-        if !self.analysis.ptr_eq(&Rc::downgrade(analysis)) {
-            self.analysis = Rc::downgrade(analysis);
+        if !self.analysis.ptr_eq(&Arc::downgrade(analysis)) {
+            self.analysis = Arc::downgrade(analysis);
             self.players = analysed_players(analysis);
             self.sides.clear();
             if self.source_key.as_deref() != Some(&analysis.key) {
@@ -216,7 +217,7 @@ fn truncate_chars(text: &str, max_chars: usize) -> String {
 impl ReplayInsightsDialog {
     pub(super) fn render_build_order(
         &mut self,
-        analysis: &Rc<ReplayAnalysis>,
+        analysis: &Arc<ReplayAnalysis>,
         units: &Rc<Vec<UnitSummary>>,
         game_path: &str,
         window: &mut Window,
@@ -1089,10 +1090,11 @@ mod tests {
     use super::{BuildOrderState, ReplayAnalysis};
     use faf_domain::state::ReplayArmy;
     use std::rc::Rc;
+    use std::sync::Arc;
 
     #[test]
     fn build_lanes_follow_analysis_and_unit_replacements() {
-        let analysis = Rc::new(ReplayAnalysis {
+        let analysis = Arc::new(ReplayAnalysis {
             armies: vec![ReplayArmy {
                 source: 0,
                 name: "Player".into(),
@@ -1114,7 +1116,7 @@ mod tests {
         let lanes = build.side(&analysis, 0).2;
         build.sync(&analysis, &units);
         assert!(Rc::ptr_eq(&lanes, &build.side(&analysis, 0).2));
-        let changed = Rc::new(ReplayAnalysis {
+        let changed = Arc::new(ReplayAnalysis {
             ticks: 42,
             ..(*analysis).clone()
         });

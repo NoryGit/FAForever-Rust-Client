@@ -3,3 +3,7 @@
 - The native beta releases map, mod and replay previews you have scrolled past, so long browsing uses less memory.
 - New notifications no longer make the native beta stutter while a large replay is open.
 - Marking replays as watched or changing tournament display options no longer pauses the native beta; closing it waits for these saves.
+- Settings, Diagnostics, "View latest" no longer freezes the native beta on a large log.
+- Moving the heatmap "Smoothing" slider in Replay Insights redraws faster in the native beta.
+- The News tab of the native beta loads faster.
+- The native beta starts and switches languages faster.

@@ -63,8 +63,9 @@ impl NewsView {
         };
         self.state = State::Loading { previous };
         let client = cx.http_client();
+        let feed = cx.background_spawn(feed::fetch(client));
         self._load = Some(cx.spawn(async move |this, cx| {
-            let result = feed::fetch(client).await;
+            let result = feed.await;
             this.update(cx, |view, cx| {
                 view.state = match result {
                     Ok(feed) => State::Ready(feed),

@@ -9,7 +9,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-serde = { workspace = true }
+serde = { workspace = true, features = ["rc"] }
 # A codec, like `base64` below: not IO. `protocol::discord` builds and reads
 # Discord's IPC payloads, which are JSON, and those belong with the rest of the
 # wire formats rather than leaking into `faf-app`.

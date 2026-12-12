@@ -3330,7 +3330,7 @@ fn replay_details_kept_fixture() -> ReplayDetailsKeptFixture {
             &mut state,
             &ReplayEvent::DetailsLoaded {
                 key: key.clone(),
-                details: details.clone(),
+                details: details.clone().into(),
             },
         );
     }
@@ -7369,7 +7369,7 @@ fn cases() -> Vec<Case> {
                             last_tick: 30,
                         }],
                         ..Default::default()
-                    },
+                    }.into(),
                 }
                 .into(),
                 // Another replay's panel opens: the orders of the last one
@@ -7417,7 +7417,7 @@ fn cases() -> Vec<Case> {
                 ReplayEvent::ReadsCancelled { key: "uid:11".into() }.into(),
                 ReplayEvent::AnalysisFailed { key: "uid:11".into(), reason: "late failure".into() }.into(),
                 ReplayEvent::AnalysisLoading { key: "uid:11".into() }.into(),
-                ReplayEvent::AnalysisLoaded { analysis: ReplayAnalysis { uid: 11, key: "uid:11".into(), ticks: 200, ..Default::default() } }.into(),
+                ReplayEvent::AnalysisLoaded { analysis: ReplayAnalysis { uid: 11, key: "uid:11".into(), ticks: 200, ..Default::default() }.into() }.into(),
                 ReplayEvent::ReadsCancelled { key: "uid:11".into() }.into(),
             ],
         ),
@@ -7440,7 +7440,7 @@ fn cases() -> Vec<Case> {
                         key: replay_read_key(21, None),
                         ticks: 1_000,
                         ..Default::default()
-                    },
+                    }.into(),
                 }
                 .into(),
                 ReplayEvent::AnalysisLoaded {
@@ -7449,7 +7449,7 @@ fn cases() -> Vec<Case> {
                         key: replay_read_key(22, None),
                         ticks: 2_000,
                         ..Default::default()
-                    },
+                    }.into(),
                 }
                 .into(),
                 // Nor does it landing last, and its failure is not 22's.
@@ -7459,7 +7459,7 @@ fn cases() -> Vec<Case> {
                         key: replay_read_key(21, None),
                         ticks: 1_000,
                         ..Default::default()
-                    },
+                    }.into(),
                 }
                 .into(),
                 ReplayEvent::AnalysisFailed {
@@ -7496,7 +7496,7 @@ fn cases() -> Vec<Case> {
                     details: ReplayDetails {
                         sim_seconds: 600,
                         ..ReplayDetails::default()
-                    },
+                    }.into(),
                 }
                 .into(),
                 ReplayEvent::AnalysisLoaded {
@@ -7504,7 +7504,7 @@ fn cases() -> Vec<Case> {
                         key: replay_read_key(0, Some("C:/replays/a.fafreplay")),
                         ticks: 6_000,
                         ..Default::default()
-                    },
+                    }.into(),
                 }
                 .into(),
                 // The second file's panel: A's analysis is not B's, so the
@@ -7523,7 +7523,7 @@ fn cases() -> Vec<Case> {
                         key: replay_read_key(0, Some("C:/replays/a.fafreplay")),
                         ticks: 6_000,
                         ..Default::default()
-                    },
+                    }.into(),
                 }
                 .into(),
                 ReplayEvent::DetailsFailed {
@@ -7541,7 +7541,7 @@ fn cases() -> Vec<Case> {
                     details: ReplayDetails {
                         sim_seconds: 1_200,
                         ..ReplayDetails::default()
-                    },
+                    }.into(),
                 }
                 .into(),
                 ReplayEvent::AnalysisFailed {
@@ -9147,7 +9147,7 @@ fn transition_cases() -> Vec<Case> {
                         sim_seconds: 1_200,
                         game_version: Some(3_810),
                         ..ReplayDetails::default()
-                    },
+                    }.into(),
                 }
                 .into(),
                 ReplayEvent::DetailsFailed {
@@ -9168,7 +9168,7 @@ fn transition_cases() -> Vec<Case> {
                 .into(),
                 ReplayEvent::DetailsLoaded {
                     key: replay_read_key(13, None),
-                    details: ReplayDetails::default(),
+                    details: ReplayDetails::default().into(),
                 }
                 .into(),
                 // 14 fails; 11 answering again afterwards keeps 14's failure.
@@ -9183,7 +9183,7 @@ fn transition_cases() -> Vec<Case> {
                 .into(),
                 ReplayEvent::DetailsLoaded {
                     key: replay_read_key(11, None),
-                    details: ReplayDetails::default(),
+                    details: ReplayDetails::default().into(),
                 }
                 .into(),
             ],

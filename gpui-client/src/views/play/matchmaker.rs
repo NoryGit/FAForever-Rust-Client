@@ -316,15 +316,17 @@ impl MatchmakerView {
     }
 
     fn refresh(&mut self, event: &StateChanged, window: &mut Window, cx: &mut Context<Self>) {
-        // Hidden and not searching: defer. The search is read from the live
-        // state, since the view's own copy is not kept while hidden and a
-        // party leader can start one from elsewhere.
-        if !self.visible
-            && self
-                .core
-                .read(cx)
-                .read(|state| active_search_queues(&state.lobby.matchmaking).is_empty())
-        {
+        // Only a lobby change can start or end the search while hidden.
+        // A deferred lobby update means we already saw that search stop.
+        let defer = !self.visible
+            && if event.touches(Slice::Lobby) {
+                self.core
+                    .read(cx)
+                    .read(|state| active_search_queues(&state.lobby.matchmaking).is_empty())
+            } else {
+                self.dirty_slices.contains(&Slice::Lobby) || !self.is_searching()
+            };
+        if defer {
             for slice in [
                 Slice::Lobby,
                 Slice::Social,
@@ -344,6 +346,16 @@ impl MatchmakerView {
             }
             return;
         }
+        // A party leader can start a search while this tab is hidden. Catch
+        // up before acting on that search, including any deferred settings.
+        let mut pending;
+        let event = if self.dirty_slices.is_empty() {
+            event
+        } else {
+            pending = StateChanged(std::mem::take(&mut self.dirty_slices));
+            pending.0.extend(event.0.iter().copied());
+            &pending
+        };
         if !self.sync_slices(event, cx) {
             return;
         }

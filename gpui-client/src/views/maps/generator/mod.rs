@@ -22,7 +22,7 @@ use std::time::Duration;
 use faf_domain::protocol::map_generator::{is_generated_map, GeneratorOptions, ValidationIssue};
 use faf_domain::protocol::map_generator_name::DecodedMapName;
 use faf_domain::state::map_generator::{
-    is_valid_preset_name, GeneratorOptionLists, GeneratorPreset, MAX_PRESET_NAME,
+    is_valid_preset_name, GeneratorOptionLists, GeneratorPreset, MapGeneratorState, MAX_PRESET_NAME,
 };
 use faf_domain::state::{GeneratorStatus, MapGeneratorCommand, MapsCommand};
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -91,6 +91,26 @@ pub(super) fn generated_placeholder() -> Arc<Image> {
         ))
     })
     .clone()
+}
+
+/// The dialog loads individual preview PNGs on demand. A progress tick must
+/// not copy every base64 preview just to read the controls.
+fn dialog_snapshot(state: &MapGeneratorState) -> MapGeneratorState {
+    MapGeneratorState {
+        status: state.status.clone(),
+        latest_version: state.latest_version.clone(),
+        available_versions: state.available_versions.clone(),
+        selected_version: state.selected_version.clone(),
+        option_lists: state.option_lists.clone(),
+        options: state.options.clone(),
+        previews: HashMap::new(),
+        validation: state.validation.clone(),
+        predicted_name: state.predicted_name.clone(),
+        decoded: state.decoded.clone(),
+        help_text: state.help_text.clone(),
+        presets: state.presets.clone(),
+        preset_save: state.preset_save,
+    }
 }
 
 pub(super) struct GeneratorDialog {
@@ -168,7 +188,9 @@ impl GeneratorDialog {
             }
         })
         .detach();
-        let snapshot = core.read(cx).read(|state| state.map_generator.clone());
+        let snapshot = core
+            .read(cx)
+            .read(|state| dialog_snapshot(&state.map_generator));
         let initial_options = snapshot.options.clone();
         note_status_change(&snapshot.status);
 
@@ -491,7 +513,10 @@ impl GeneratorDialog {
         if !event.touches(Slice::MapGenerator) {
             return;
         }
-        let snapshot = self.core.read(cx).read(|state| state.map_generator.clone());
+        let snapshot = self
+            .core
+            .read(cx)
+            .read(|state| dialog_snapshot(&state.map_generator));
         note_status_change(&snapshot.status);
 
         self.latest_version = snapshot.latest_version;
@@ -986,5 +1011,23 @@ impl Render for GeneratorDialog {
             .gap(px(24.))
             .child(form_pane)
             .child(results_pane)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{dialog_snapshot, MapGeneratorState};
+
+    #[test]
+    fn generator_dialog_leaves_preview_data_in_the_core() {
+        let mut state = MapGeneratorState::default();
+        state.available_versions.push("1.2.3".into());
+        state
+            .previews
+            .insert("example".into(), "data:image/png;base64,abc".into());
+        let snapshot = dialog_snapshot(&state);
+        assert_eq!(state.previews.len(), 1);
+        state.previews.clear();
+        assert_eq!(snapshot, state);
     }
 }

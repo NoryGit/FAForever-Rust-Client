@@ -68,10 +68,11 @@ impl Asset for GameIconAsset {
         _: &mut App,
     ) -> impl Future<Output = Self::Output> + Send + 'static {
         async move {
-            if !game_path.is_empty() {
-                let _ = faf_app::infra::unit_icons::unit_icons(&game_path);
-            }
-            let png = faf_app::infra::unit_icons::icon_png(&address)?;
+            let png = if game_path.is_empty() {
+                faf_app::infra::unit_icons::icon_png(&address)
+            } else {
+                faf_app::infra::unit_icons::icon_png_for(&game_path, &address)
+            }?;
             Some(Arc::new(Image::from_bytes(ImageFormat::Png, png)))
         }
     }

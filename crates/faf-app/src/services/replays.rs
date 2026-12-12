@@ -121,7 +121,10 @@ pub(crate) async fn run_details(work: DetailsWork, ctx: &ServiceCtx, out: &Event
     }
     match result {
         None => {}
-        Some(Ok(details)) => out.emit(ReplayEvent::DetailsLoaded { key, details }),
+        Some(Ok(details)) => out.emit(ReplayEvent::DetailsLoaded {
+            key,
+            details: details.into(),
+        }),
         Some(Err(reason)) => out.emit(ReplayEvent::DetailsFailed { key, reason }),
     }
 }
@@ -226,7 +229,7 @@ pub(crate) async fn run_analysis(work: AnalysisWork, ctx: &ServiceCtx, out: &Eve
     slot.running = None;
     match read {
         Ok(analysis) => out.emit(ReplayEvent::AnalysisLoaded {
-            analysis: faf_domain::state::ReplayAnalysis { key, ..analysis },
+            analysis: faf_domain::state::ReplayAnalysis { key, ..analysis }.into(),
         }),
         Err(reason) => out.emit(ReplayEvent::AnalysisFailed { key, reason }),
     }

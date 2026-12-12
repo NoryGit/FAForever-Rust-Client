@@ -380,6 +380,9 @@ impl SettingsView {
     }
 
     fn sync_side_effects(&mut self, cx: &mut Context<Self>) {
+        if self.active_tab != Tab::Settings || self.active_section != SettingsSection::Diagnostics {
+            self.diagnostics_ui.reading = None;
+        }
         let show_game =
             self.active_tab == Tab::Settings && self.active_section == SettingsSection::Game;
         if !show_game {
@@ -707,6 +710,7 @@ impl SettingsView {
     }
 
     pub(crate) fn open_log_folder(&mut self, kind: LogKind, cx: &mut Context<Self>) {
+        self.diagnostics_ui.reading = None;
         self.diagnostics_ui.outcome = None;
         if let Err(reason) = diagnostics::open_log_dir(kind) {
             self.diagnostics_ui.outcome = Some(DiagnosticOutcome::Failed {
@@ -725,17 +729,25 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) {
         self.diagnostics_ui.outcome = None;
-        match diagnostics::read_latest_log(kind) {
-            Ok(Some(preview)) => diagnostics::open_log_preview_dialog(preview, window, cx),
-            Ok(None) => self.diagnostics_ui.outcome = Some(DiagnosticOutcome::NoLogs),
-            Err(reason) => {
-                self.diagnostics_ui.outcome = Some(DiagnosticOutcome::Failed {
-                    reason,
-                    kind,
-                    is_view: true,
-                });
-            }
-        }
+        let job = cx.background_spawn(async move { diagnostics::read_latest_log(kind) });
+        self.diagnostics_ui.reading = Some(cx.spawn_in(window, async move |view, cx| {
+            let result = job.await;
+            let _ = view.update_in(cx, |this, window, cx| {
+                this.diagnostics_ui.reading = None;
+                match result {
+                    Ok(Some(preview)) => diagnostics::open_log_preview_dialog(preview, window, cx),
+                    Ok(None) => this.diagnostics_ui.outcome = Some(DiagnosticOutcome::NoLogs),
+                    Err(reason) => {
+                        this.diagnostics_ui.outcome = Some(DiagnosticOutcome::Failed {
+                            reason,
+                            kind,
+                            is_view: true,
+                        });
+                    }
+                }
+                cx.notify();
+            });
+        }));
         cx.notify();
     }
 

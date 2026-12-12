@@ -31,10 +31,10 @@ pub enum LogKind {
     Client,
 }
 
-#[derive(Clone)]
 pub struct LogPreview {
     pub file_name: String,
-    pub content: String,
+    pub content: SharedString,
+    lines: Vec<SharedString>,
     pub issues: Vec<LogIssue>,
 }
 
@@ -50,6 +50,7 @@ pub enum DiagnosticOutcome {
 #[derive(Default)]
 pub struct DiagnosticsUiState {
     pub outcome: Option<DiagnosticOutcome>,
+    pub reading: Option<Task<()>>,
 }
 
 /// Resolve the log directory for game or client logs: game logs from
@@ -92,7 +93,8 @@ fn read_latest_log_in(directory: &Path) -> Result<Option<LogPreview>, String> {
         .to_string();
     Ok(Some(LogPreview {
         file_name,
-        content,
+        lines: content.lines().map(SharedString::from).collect(),
+        content: content.into(),
         issues,
     }))
 }
@@ -101,7 +103,10 @@ pub fn open_log_preview_dialog(preview: LogPreview, window: &mut Window, cx: &mu
     if window.has_active_dialog(cx) {
         return;
     }
+    let state = ListState::new(preview.lines.len(), ListAlignment::Top, px(400.));
+    let lines = Rc::new(preview.lines);
     window.open_dialog(cx, move |dialog, window, cx| {
+        let lines = lines.clone();
         let colors = crate::theme::tokens(cx).clone();
         let copy_text = preview.content.clone();
         let width = (f32::from(window.viewport_size().width) - 48.).min(860.);
@@ -179,7 +184,6 @@ pub fn open_log_preview_dialog(preview: LogPreview, window: &mut Window, cx: &mu
                                 &[("file", &preview.file_name)],
                             ))
                             .h(px(420.))
-                            .overflow_y_scroll()
                             .p(colors.space(3))
                             .bg(colors.bg)
                             .border_1()
@@ -187,7 +191,19 @@ pub fn open_log_preview_dialog(preview: LogPreview, window: &mut Window, cx: &mu
                             .rounded(colors.radius("md"))
                             .text_size(px(11.))
                             .text_color(colors.text)
-                            .child(preview.content.clone()),
+                            .child(
+                                list(state.clone(), move |ix, _, _| {
+                                    let line = &lines[ix];
+                                    // Keep empty rows at the current font's line height.
+                                    let text = if line.is_empty() {
+                                        SharedString::from(" ")
+                                    } else {
+                                        line.clone()
+                                    };
+                                    div().w_full().child(text).into_any_element()
+                                })
+                                .size_full(),
+                            ),
                     )
                     .child(
                         div()
@@ -200,7 +216,7 @@ pub fn open_log_preview_dialog(preview: LogPreview, window: &mut Window, cx: &mu
                                     .label(t("settings.diagnostics.copy"))
                                     .on_click(move |_, _, cx| {
                                         cx.write_to_clipboard(ClipboardItem::new_string(
-                                            copy_text.clone(),
+                                            copy_text.to_string(),
                                         ));
                                     }),
                             )
@@ -368,4 +384,31 @@ pub fn render_diagnostics_panels(
         settings_group("settings-group-diagnostics", None, diag_rows, colors).into_any_element(),
         mapgen_group.into_any_element(),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{read_latest_log_in, SharedString};
+
+    #[test]
+    fn preview_preserves_blank_lines_and_original_copy_text() {
+        let dir = std::env::temp_dir().join(format!("faf-log-preview-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        assert!(read_latest_log_in(&dir).unwrap().is_none());
+        let path = dir.join("game.log");
+        let text = "first\r\n\r\nlast\n";
+        std::fs::write(&path, text).unwrap();
+        let preview = read_latest_log_in(&dir).unwrap().unwrap();
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+        assert_eq!(preview.content.as_str(), text);
+        assert_eq!(
+            preview
+                .lines
+                .iter()
+                .map(SharedString::as_str)
+                .collect::<Vec<_>>(),
+            ["first", "", "last"]
+        );
+    }
 }

@@ -10,7 +10,11 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
 
+#[path = "build/catalogs.rs"]
+mod catalogs;
+
 fn main() {
+    catalogs::generate();
     println!("cargo:rerun-if-changed=build.rs");
     flags();
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {

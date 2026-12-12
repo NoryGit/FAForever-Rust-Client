@@ -29,7 +29,7 @@ fn wanted(state: &AppState) -> Option<i32> {
 }
 
 pub(crate) fn spawn(ctx: Arc<ServiceCtx>, sink: EventSink) {
-    let mut events = sink.subscribe();
+    let mut events = sink.subscribe_shared();
     tokio::spawn(async move {
         let mut clock = tokio::time::interval(POLL);
         clock.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -39,7 +39,7 @@ pub(crate) fn spawn(ctx: Arc<ServiceCtx>, sink: EventSink) {
         loop {
             let tick = tokio::select! {
                 _ = clock.tick() => true,
-                event = events.recv() => match event {
+                event = events.recv() => match event.as_deref() {
                     Ok(AppEvent::Auth(_) | AppEvent::Settings(_)) | Err(RecvError::Lagged(_)) => false,
                     Err(RecvError::Closed) => return,
                     _ => continue,

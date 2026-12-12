@@ -803,7 +803,10 @@ async fn closing_a_replay_panel_calls_off_its_details_and_analysis() {
     assert_eq!(reader.analyses_asked.load(Ordering::SeqCst), 2);
     let replays = app.snapshot().replays;
     assert!(replays.replay_details.contains_key(&key));
-    assert_eq!(replays.analysis.map(|analysis| analysis.key), Some(key));
+    assert_eq!(
+        replays.analysis.map(|analysis| analysis.key.clone()),
+        Some(key)
+    );
 }
 
 // ── Publishing ─────────────────────────────────────────────────────────────

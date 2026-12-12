@@ -118,12 +118,12 @@ pub(super) async fn maybe_start(ctx: &ServiceCtx, out: &EventSink) {
 }
 
 pub(super) fn spawn(ctx: Arc<ServiceCtx>, out: EventSink) {
-    let mut events = out.subscribe();
+    let mut events = out.subscribe_shared();
     let mut was_allowed = allowed(&ctx, &out);
     tokio::spawn(async move {
         loop {
             let offered = tokio::select! {
-                received = events.recv() => match received {
+                received = events.recv() => match received.as_deref() {
                     Ok(
                         AppEvent::Lobby(_)
                         | AppEvent::Settings(_)

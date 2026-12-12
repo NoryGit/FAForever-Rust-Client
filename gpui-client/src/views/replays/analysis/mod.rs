@@ -26,6 +26,7 @@ use crate::menu::AccessibleMenu;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
 
 use crate::checkbox::CheckboxText;
 use faf_domain::protocol::vault_query::ModVaultQuery;
@@ -160,10 +161,10 @@ pub(super) struct ReplayInsightsDialog {
 
     pub(super) maps: MapIndex,
     pub(super) art: PreviewCache,
-    cached_details: Option<Rc<ReplayDetails>>,
+    cached_details: Option<Arc<ReplayDetails>>,
     cached_details_loading: bool,
     cached_details_error: Option<String>,
-    cached_analysis: Option<Rc<ReplayAnalysis>>,
+    cached_analysis: Option<Arc<ReplayAnalysis>>,
     cached_analysis_loading: bool,
     cached_analysis_error: Option<String>,
     cached_units: Rc<Vec<faf_domain::protocol::unit_history::UnitSummary>>,
@@ -190,7 +191,7 @@ pub(super) struct ReplayInsightsDialog {
 /// the replay or a filter changes. A hover redraws the dialog; it should not
 /// search 20,000 lines.
 struct ChatPane {
-    details: Rc<ReplayDetails>,
+    details: Arc<ReplayDetails>,
     index: ChatIndex,
     /// Channel, transfers choice, search text and senders the rows are for.
     filter: Option<(String, ReplayChatTransfers, String, Vec<String>)>,
@@ -201,7 +202,7 @@ struct ChatPane {
 
 /// The same for the Events tab.
 struct EventsPane {
-    analysis: Rc<ReplayAnalysis>,
+    analysis: Arc<ReplayAnalysis>,
     timeline: Rc<Vec<ReplayTimelineEvent>>,
     armies: Rc<HashMap<i32, ReplayArmy>>,
     /// Players and kinds the rows are for.
@@ -214,7 +215,7 @@ struct EventsPane {
 #[derive(Clone)]
 struct TestFixture {
     details: ReplayDetails,
-    analysis: Option<ReplayAnalysis>,
+    analysis: Option<Arc<ReplayAnalysis>>,
     units: Vec<faf_domain::protocol::unit_history::UnitSummary>,
 }
 
@@ -345,37 +346,24 @@ impl ReplayInsightsDialog {
         let units = event.touches(Slice::UnitHistory);
         let settings = event.touches(Slice::Settings);
         let key = &self.read_key;
+        let mut details_changed = false;
         self.core.read(cx).read(|state| {
             if replays {
                 let r = &state.replays;
                 let next_details = r.replay_details.get(key);
-                let details_changed = match (&self.cached_details, next_details) {
-                    (Some(old), Some(new)) => old.as_ref() != new,
+                details_changed = match (&self.cached_details, next_details) {
+                    (Some(old), Some(new)) => !Arc::ptr_eq(old, new),
                     (None, None) => false,
                     _ => true,
                 };
-                if details_changed {
-                    self.cached_details = next_details.cloned().map(Rc::new);
-                    self.cached_player_count = self
-                        .cached_details
-                        .as_ref()
-                        .map(|d| activity_rows(&d.command_stats, &self.teams, d.sim_seconds).len());
-                }
+                self.cached_details = next_details.cloned();
                 self.cached_details_loading = r.details_loading.as_deref() == Some(key.as_str());
                 self.cached_details_error = r
                     .details_error
                     .as_ref()
                     .filter(|e| e.key == *key)
                     .map(|e| e.reason.clone());
-                let next_analysis = r.analysis.as_ref().filter(|a| a.key == *key);
-                let analysis_changed = match (&self.cached_analysis, next_analysis) {
-                    (Some(old), Some(new)) => old.as_ref() != new,
-                    (None, None) => false,
-                    _ => true,
-                };
-                if analysis_changed {
-                    self.cached_analysis = next_analysis.cloned().map(Rc::new);
-                }
+                self.cached_analysis = r.analysis.as_ref().filter(|a| a.key == *key).cloned();
                 self.cached_analysis_loading = r.analysis_loading.as_deref() == Some(key.as_str());
                 self.cached_analysis_error = r
                     .analysis_error
@@ -390,6 +378,12 @@ impl ReplayInsightsDialog {
                 self.cached_game_path.clone_from(&state.settings.game_path);
             }
         });
+        if details_changed {
+            self.cached_player_count = self
+                .cached_details
+                .as_ref()
+                .map(|d| activity_rows(&d.command_stats, &self.teams, d.sim_seconds).len());
+        }
     }
 
     pub(super) fn send(&self, command: impl Into<faf_domain::AppCommand>, cx: &App) {
@@ -781,12 +775,12 @@ impl ReplayInsightsDialog {
 
     fn render_chat_pane(
         &mut self,
-        details: &Rc<ReplayDetails>,
+        details: &Arc<ReplayDetails>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = tokens(cx).clone();
         let messages = &details.chat_messages;
-        if !matches!(&self.chat_pane, Some(pane) if Rc::ptr_eq(&pane.details, details)) {
+        if !matches!(&self.chat_pane, Some(pane) if Arc::ptr_eq(&pane.details, details)) {
             self.chat_pane = Some(ChatPane {
                 details: details.clone(),
                 index: ChatIndex::new(messages),
@@ -1376,12 +1370,12 @@ impl ReplayInsightsDialog {
 
     fn render_events_pane(
         &mut self,
-        analysis: &Rc<ReplayAnalysis>,
+        analysis: &Arc<ReplayAnalysis>,
         game_path: &str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = tokens(cx).clone();
-        if !matches!(&self.events_pane, Some(pane) if Rc::ptr_eq(&pane.analysis, analysis)) {
+        if !matches!(&self.events_pane, Some(pane) if Arc::ptr_eq(&pane.analysis, analysis)) {
             self.events_pane = Some(EventsPane {
                 analysis: analysis.clone(),
                 timeline: Rc::new(replay_timeline(analysis)),
@@ -1784,8 +1778,8 @@ impl Render for ReplayInsightsDialog {
         #[cfg(test)]
         let (details, analysis, units, player_count) = match &self.test_fixture {
             Some(fixture) => (
-                Some(Rc::new(fixture.details.clone())),
-                fixture.analysis.clone().map(Rc::new),
+                Some(Arc::new(fixture.details.clone())),
+                fixture.analysis.clone(),
                 Rc::new(fixture.units.clone()),
                 Some(
                     activity_rows(
@@ -2102,7 +2096,7 @@ impl Render for EnlargedChartView {
             let analysis = dialog
                 .test_fixture
                 .as_ref()
-                .and_then(|fixture| fixture.analysis.clone().map(Rc::new))
+                .and_then(|fixture| fixture.analysis.clone())
                 .or_else(|| dialog.cached_analysis.clone());
             #[cfg(not(test))]
             let analysis = dialog.cached_analysis.clone();
@@ -3061,7 +3055,7 @@ mod tests {
             teams,
             TestFixture {
                 details,
-                analysis: Some(analysis),
+                analysis: Some(Arc::new(analysis)),
                 units,
             },
         )
@@ -3505,7 +3499,7 @@ mod tests {
             if rows == 0 {
                 return;
             }
-            for px in bgra.chunks_exact_mut(4) {
+            for px in bgra.as_chunks_mut::<4>().0 {
                 px.swap(0, 2);
                 px[3] = 255;
             }

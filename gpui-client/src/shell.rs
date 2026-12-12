@@ -105,16 +105,19 @@ struct ProfileLine {
 }
 
 impl ProfileLine {
+    fn presence(state: &AppState) -> Presence {
+        if state.auth.mode == AuthMode::Offline || state.lobby.status == LobbyStatus::Disconnected {
+            Presence::Offline
+        } else if state.lobby.status == LobbyStatus::Connecting {
+            Presence::Connecting
+        } else {
+            Presence::Online
+        }
+    }
+
     fn from_state(state: &AppState) -> Self {
         let auth = &state.auth;
-        let presence =
-            if auth.mode == AuthMode::Offline || state.lobby.status == LobbyStatus::Disconnected {
-                Presence::Offline
-            } else if state.lobby.status == LobbyStatus::Connecting {
-                Presence::Connecting
-            } else {
-                Presence::Online
-            };
+        let presence = Self::presence(state);
         let player = auth.player.as_ref().map(|p| (p.id, p.name.clone()));
         let own = player.as_ref().and_then(|(_, name)| {
             state
@@ -222,8 +225,8 @@ fn tab_icon(tab: Tab) -> &'static str {
     }
 }
 
-fn tab_label(tab: Tab) -> String {
-    t(match tab {
+fn tab_label(tab: Tab) -> SharedString {
+    i18n::label(match tab {
         Tab::News => "nav.tab.news.label",
         Tab::Chat => "nav.tab.chat.label",
         Tab::Play => "nav.tab.play.label",
@@ -394,10 +397,16 @@ impl Shell {
                     this.refresh(window, cx);
                 }
                 if event.touches(Slice::Auth)
-                    || event.touches(Slice::Lobby)
+                    || event.touches(Slice::Settings)
                     || event.touches(Slice::Social)
                 {
                     this.refresh_profile(cx);
+                } else if event.touches(Slice::Lobby) {
+                    let presence = this.core.read(cx).read(ProfileLine::presence);
+                    if this.profile.presence != Some(presence) {
+                        this.profile.presence = Some(presence);
+                        cx.notify();
+                    }
                 }
                 if event.touches(Slice::Chat) || event.touches(Slice::Lobby) {
                     this.refresh_badges(cx);
@@ -722,9 +731,10 @@ impl Shell {
             let id = tab_key(tab);
             let label = tab_label(tab);
             let badge = self.badges.for_tab(tab);
-            let name = badge
-                .as_ref()
-                .map_or_else(|| label.clone(), |(badge, _)| format!("{label}, {badge}"));
+            let name = badge.as_ref().map_or_else(
+                || label.clone(),
+                |(badge, _)| format!("{label}, {badge}").into(),
+            );
             let active = tab == self.active;
             let color = if active { tokens.text } else { tokens.muted };
             // Like `:focus-visible`: only while the keyboard is in use.
@@ -1021,7 +1031,7 @@ impl Shell {
                                 .truncate()
                                 .text_size(px(11.0))
                                 .text_color(tokens.subtle)
-                                .child(t("shell.sidebar.desktopClient")),
+                                .child(i18n::label("shell.sidebar.desktopClient")),
                         ),
                 )
             })

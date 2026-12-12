@@ -808,13 +808,11 @@ pub(super) fn filter_and_sort_invite_candidates<'a>(
     filter: &InviteFilter<'_>,
 ) -> Vec<&'a PlayerProfile> {
     let normalized = filter.query.trim().to_lowercase();
-    let is_friend = |player: &PlayerProfile| friends.contains(&player.login.to_lowercase());
-    let mut candidates: Vec<&PlayerProfile> = players
+    let mut candidates: Vec<_> = players
         .iter()
         .filter(|player| {
             Some(player.id) != filter.self_id && !filter.party_member_ids.contains(&player.id)
         })
-        .filter(|player| normalized.is_empty() || player.login.to_lowercase().contains(&normalized))
         .filter(|player| {
             filter.country == "*" || player.country.eq_ignore_ascii_case(filter.country)
         })
@@ -837,40 +835,51 @@ pub(super) fn filter_and_sort_invite_candidates<'a>(
                 low.is_none_or(|min| rating >= min) && high.is_none_or(|max| rating <= max)
             })
         })
+        .filter_map(|player| {
+            let name = player.login.to_lowercase();
+            if !normalized.is_empty() && !name.contains(&normalized) {
+                return None;
+            }
+            let friend = filter.sort.is_none() && friends.contains(&name);
+            Some((player, name, friend))
+        })
         .collect();
 
-    candidates.sort_by(|left, right| {
-        let by_name = left
-            .login
-            .to_lowercase()
-            .cmp(&right.login.to_lowercase())
-            .then_with(|| left.login.cmp(&right.login));
-        let Some(sort) = filter.sort else {
-            return is_friend(right).cmp(&is_friend(left)).then_with(|| by_name);
-        };
-        let comparison = match sort.key {
-            InviteSortKey::Name => by_name,
-            InviteSortKey::Queue(queue) => {
-                match (
-                    invite_queue_rating(left, queue),
-                    invite_queue_rating(right, queue),
-                ) {
-                    (None, None) => return by_name,
-                    (None, Some(_)) => return Ordering::Greater,
-                    (Some(_), None) => return Ordering::Less,
-                    (Some(l), Some(r)) => l.cmp(&r),
+    candidates.sort_by(
+        |(left, left_name, left_friend), (right, right_name, right_friend)| {
+            let by_name = left_name
+                .cmp(right_name)
+                .then_with(|| left.login.cmp(&right.login));
+            let Some(sort) = filter.sort else {
+                return right_friend.cmp(left_friend).then(by_name);
+            };
+            let comparison = match sort.key {
+                InviteSortKey::Name => by_name,
+                InviteSortKey::Queue(queue) => {
+                    match (
+                        invite_queue_rating(left, queue),
+                        invite_queue_rating(right, queue),
+                    ) {
+                        (None, None) => return by_name,
+                        (None, Some(_)) => return Ordering::Greater,
+                        (Some(_), None) => return Ordering::Less,
+                        (Some(l), Some(r)) => l.cmp(&r),
+                    }
                 }
-            }
-        };
-        let ordered = if sort.descending {
-            comparison.reverse()
-        } else {
-            comparison
-        };
-        ordered.then(by_name)
-    });
+            };
+            let ordered = if sort.descending {
+                comparison.reverse()
+            } else {
+                comparison
+            };
+            ordered.then(by_name)
+        },
+    );
 
     candidates
+        .into_iter()
+        .map(|(player, _, _)| player)
+        .collect()
 }
 
 /// Smallest maps first (by area, width, display name). Mirrors `sortMapsBySize`.

@@ -8,6 +8,7 @@
 //! `ports::replay`).
 
 use std::cmp::Ordering;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -977,7 +978,7 @@ pub struct ReplayState {
     /// At most [`REPLAY_DETAILS_KEPT`] of them, the ones stored last; see
     /// [`Self::replay_details_order`].
     #[serde(default)]
-    pub replay_details: std::collections::HashMap<String, ReplayDetails>,
+    pub replay_details: std::collections::HashMap<String, Arc<ReplayDetails>>,
     /// The keys of [`Self::replay_details`], oldest stored first, so the
     /// oldest is the one that goes when the map is full.
     ///
@@ -1002,7 +1003,7 @@ pub struct ReplayState {
     /// allowed to replace it: the newer panel would otherwise reject the
     /// stranger's analysis and sit on "reading" with nothing left coming.
     #[serde(default)]
-    pub analysis: Option<ReplayAnalysis>,
+    pub analysis: Option<Arc<ReplayAnalysis>>,
     /// The read whose analysis was asked for last, while it runs.
     #[serde(default)]
     pub analysis_loading: Option<String>,
@@ -1154,7 +1155,7 @@ pub enum ReplayEvent {
     },
     DetailsLoaded {
         key: String,
-        details: ReplayDetails,
+        details: Arc<ReplayDetails>,
     },
     DetailsFailed {
         key: String,
@@ -1165,7 +1166,7 @@ pub enum ReplayEvent {
     },
     /// Carries its key in [`ReplayAnalysis::key`].
     AnalysisLoaded {
-        analysis: ReplayAnalysis,
+        analysis: Arc<ReplayAnalysis>,
     },
     AnalysisFailed {
         key: String,
@@ -1598,7 +1599,7 @@ pub const REPLAY_DETAILS_KEPT: usize = 50;
 /// Store one read's details as the newest, and drop the oldest past
 /// [`REPLAY_DETAILS_KEPT`]. A read answered again moves to the newest place
 /// rather than keeping the place of its first answer.
-fn store_replay_details(state: &mut ReplayState, key: &str, details: &ReplayDetails) {
+fn store_replay_details(state: &mut ReplayState, key: &str, details: &Arc<ReplayDetails>) {
     state
         .replay_details
         .insert(key.to_string(), details.clone());
@@ -2379,7 +2380,7 @@ mod tests {
 
     fn analysis_loaded(key: &str) -> ReplayEvent {
         ReplayEvent::AnalysisLoaded {
-            analysis: analysis(key),
+            analysis: analysis(key).into(),
         }
     }
 
@@ -2397,7 +2398,7 @@ mod tests {
     fn details_loaded(key: &str, details: ReplayDetails) -> ReplayEvent {
         ReplayEvent::DetailsLoaded {
             key: key.into(),
-            details,
+            details: details.into(),
         }
     }
 
@@ -2512,7 +2513,7 @@ mod tests {
         reduce(&mut s, &analysis_loading(&file(FILE_A)));
         reduce(&mut s, &details_loaded(&file(FILE_A), details_a.clone()));
         reduce(&mut s, &analysis_loaded(&file(FILE_A)));
-        assert_eq!(s.analysis, Some(analysis(&file(FILE_A))));
+        assert_eq!(s.analysis.as_deref(), Some(&analysis(&file(FILE_A))));
 
         // B's panel asks for its own reads, and A's analysis is not B's.
         reduce(&mut s, &details_loading(&file(FILE_B)));
@@ -2524,9 +2525,15 @@ mod tests {
 
         reduce(&mut s, &details_loaded(&file(FILE_B), details_b.clone()));
         reduce(&mut s, &analysis_loaded(&file(FILE_B)));
-        assert_eq!(s.analysis, Some(analysis(&file(FILE_B))));
-        assert_eq!(s.replay_details.get(&file(FILE_A)), Some(&details_a));
-        assert_eq!(s.replay_details.get(&file(FILE_B)), Some(&details_b));
+        assert_eq!(s.analysis.as_deref(), Some(&analysis(&file(FILE_B))));
+        assert_eq!(
+            s.replay_details.get(&file(FILE_A)).map(AsRef::as_ref),
+            Some(&details_a)
+        );
+        assert_eq!(
+            s.replay_details.get(&file(FILE_B)).map(AsRef::as_ref),
+            Some(&details_b)
+        );
         assert_eq!(s.details_loading, None);
         assert_eq!(s.analysis_loading, None);
     }
@@ -2553,10 +2560,10 @@ mod tests {
 
         // B's own answers still land once they come.
         reduce(&mut s, &analysis_loaded(&file(FILE_B)));
-        assert_eq!(s.analysis, Some(analysis(&file(FILE_B))));
+        assert_eq!(s.analysis.as_deref(), Some(&analysis(&file(FILE_B))));
         // And A's answering again afterwards does not replace them.
         reduce(&mut s, &analysis_loaded(&file(FILE_A)));
-        assert_eq!(s.analysis, Some(analysis(&file(FILE_B))));
+        assert_eq!(s.analysis.as_deref(), Some(&analysis(&file(FILE_B))));
     }
 
     #[test]
@@ -2593,6 +2600,39 @@ mod tests {
     }
 
     #[test]
+    fn replay_snapshots_share_the_event_payloads_without_changing_json() {
+        let mut state = ReplayState::default();
+        let key = game(2);
+        let loaded = analysis_loaded(&key);
+        let read = details_loaded(&key, ReplayDetails::default());
+        reduce(&mut state, &analysis_loading(&key));
+        reduce(&mut state, &details_loading(&key));
+        reduce(&mut state, &loaded);
+        reduce(&mut state, &read);
+        let snapshot = state.clone();
+        let ReplayEvent::AnalysisLoaded { analysis } = loaded else {
+            unreachable!()
+        };
+        let ReplayEvent::DetailsLoaded { details, .. } = read else {
+            unreachable!()
+        };
+        assert!(std::sync::Arc::ptr_eq(
+            snapshot.analysis.as_ref().unwrap(),
+            &analysis
+        ));
+        assert!(std::sync::Arc::ptr_eq(
+            &snapshot.replay_details[&key],
+            &details
+        ));
+        let json = serde_json::to_value(snapshot).unwrap();
+        assert_eq!(json["analysis"], serde_json::to_value(&*analysis).unwrap());
+        assert_eq!(
+            json["replayDetails"][&key],
+            serde_json::to_value(&*details).unwrap()
+        );
+    }
+
+    #[test]
     fn a_late_analysis_never_replaces_the_newer_requests_answer() {
         // The reader opens replay 1, then replay 2 before 1 has been walked.
         // Both reads run at once and 2 is the shorter file.
@@ -2600,13 +2640,13 @@ mod tests {
         reduce(&mut s, &analysis_loading(&game(1)));
         reduce(&mut s, &analysis_loading(&game(2)));
         reduce(&mut s, &analysis_loaded(&game(2)));
-        assert_eq!(s.analysis, Some(analysis(&game(2))));
+        assert_eq!(s.analysis.as_deref(), Some(&analysis(&game(2))));
         assert_eq!(s.analysis_loading, None);
 
         reduce(&mut s, &analysis_loaded(&game(1)));
         assert_eq!(
-            s.analysis,
-            Some(analysis(&game(2))),
+            s.analysis.as_deref(),
+            Some(&analysis(&game(2))),
             "replay 2's panel would reject 1's analysis and wait for nothing"
         );
         assert_eq!(s.analysis_loading, None);
@@ -2622,7 +2662,7 @@ mod tests {
         assert_eq!(s.analysis_loading, Some(game(2)));
 
         reduce(&mut s, &analysis_loaded(&game(2)));
-        assert_eq!(s.analysis, Some(analysis(&game(2))));
+        assert_eq!(s.analysis.as_deref(), Some(&analysis(&game(2))));
         assert_eq!(s.analysis_loading, None);
     }
 
@@ -2637,7 +2677,7 @@ mod tests {
             &analysis_failed(&game(1), "the replay file could not be read"),
         );
         assert_eq!(s.analysis_error, None);
-        assert_eq!(s.analysis, Some(analysis(&game(2))));
+        assert_eq!(s.analysis.as_deref(), Some(&analysis(&game(2))));
 
         // While 2 is still being walked, 1's failure is not 2's either.
         reduce(&mut s, &analysis_loading(&game(1)));
@@ -2733,7 +2773,10 @@ mod tests {
             &mut s,
             &details_loaded(&game(999), ReplayDetails::default()),
         );
-        assert_eq!(s.replay_details.get(&game(1)), Some(&fresh));
+        assert_eq!(
+            s.replay_details.get(&game(1)).map(AsRef::as_ref),
+            Some(&fresh)
+        );
         assert!(
             !s.replay_details.contains_key(&game(2)),
             "2 is now the oldest"

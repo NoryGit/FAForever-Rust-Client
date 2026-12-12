@@ -5,7 +5,7 @@
 //! Ported from `ui/src/features/replays/analysis/ReplayHeatmap.tsx`.
 
 use std::collections::{BTreeSet, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, Weak};
 
 use crate::checkbox::CheckboxText;
 use faf_domain::protocol::map_generator::{is_generated_map, parse_generated_map_name};
@@ -22,7 +22,7 @@ use crate::theme::{icon, tokens};
 
 use super::model::{
     analysed_players, blur_bins, command_name, format_game_time, heatmap_bins, player_color_hsla,
-    AnalysedPlayer,
+    AnalysedPlayer, HeatmapBins,
 };
 use super::{chart_frame, select_dropdown, ReplayInsightsDialog};
 
@@ -60,17 +60,27 @@ fn ramp_at(share: f32) -> [u8; 3] {
 
 #[derive(Clone, PartialEq, Eq)]
 struct RenderKey {
-    analysis_key: String,
-    points_len: usize,
+    selection: Selection,
+    smoothing: usize,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct Selection {
     command: i32,
     from_tick: u32,
     to_tick: u32,
-    smoothing: usize,
     hidden: Vec<i32>,
 }
 
+/// Keep only the current selection. Smoothing changes can share an in-flight
+/// count even when the previous image task has been cancelled.
+struct SelectedPoints {
+    key: Selection,
+    bins: OnceLock<(HeatmapBins, usize)>,
+}
+
 pub(super) struct HeatmapState {
-    source_key: Option<(String, u32, usize)>,
+    source: Weak<ReplayAnalysis>,
     players: Vec<AnalysedPlayer>,
     commands: Vec<i32>,
     hidden_players: HashSet<i32>,
@@ -83,9 +93,7 @@ pub(super) struct HeatmapState {
     smoothing_slider: Entity<SliderState>,
     from_slider: Entity<SliderState>,
     to_slider: Entity<SliderState>,
-    /// The replay's points, shared with the thread that draws the picture.
-    points: Arc<Vec<ReplayPoint>>,
-    map_size: (i32, i32),
+    selected: Option<Arc<SelectedPoints>>,
     cached_key: Option<RenderKey>,
     cached_image: Option<Arc<RenderImage>>,
     cached_points: usize,
@@ -180,7 +188,7 @@ impl HeatmapState {
         );
 
         Self {
-            source_key: None,
+            source: Weak::new(),
             players: Vec::new(),
             commands: Vec::new(),
             hidden_players: HashSet::new(),
@@ -193,8 +201,7 @@ impl HeatmapState {
             smoothing_slider,
             from_slider,
             to_slider,
-            points: Arc::default(),
-            map_size: (0, 0),
+            selected: None,
             cached_key: None,
             cached_image: None,
             cached_points: 0,
@@ -206,14 +213,18 @@ impl HeatmapState {
 
     pub fn sync(
         &mut self,
-        analysis: &ReplayAnalysis,
+        analysis: &Arc<ReplayAnalysis>,
         window: &mut Window,
         cx: &mut Context<ReplayInsightsDialog>,
     ) {
-        let key = (analysis.key.clone(), analysis.ticks, analysis.points.len());
-        if self.source_key.as_ref() == Some(&key) {
+        let source = Arc::downgrade(analysis);
+        if self.source.ptr_eq(&source) {
             return;
         }
+        self.source = source;
+        self.selected = None;
+        self.cleanup(window, cx);
+        self.cached_points = 0;
         self.players = analysed_players(analysis);
         let seen: BTreeSet<i32> = analysis.points.iter().map(|p| p.command).collect();
         self.commands = seen.into_iter().collect();
@@ -222,13 +233,6 @@ impl HeatmapState {
         self.from_tick = 0;
         self.to_tick = analysis.ticks;
         self.max_ticks = analysis.ticks;
-        self.source_key = Some(key);
-        self.cached_key = None;
-        self.pending_key = None;
-        self.drawing = None;
-        self.points = Arc::new(analysis.points.clone());
-        self.map_size = (analysis.scenario.width, analysis.scenario.height);
-
         let max = analysis.ticks.max(1) as f32;
         self.from_slider.update(cx, |state, cx| {
             *state = SliderState::new()
@@ -252,20 +256,20 @@ impl HeatmapState {
     /// already shown or on its way. The drawing runs off the UI thread.
     fn ensure_image(
         &mut self,
-        analysis: &ReplayAnalysis,
+        analysis: &Arc<ReplayAnalysis>,
         window: &mut Window,
         cx: &mut Context<ReplayInsightsDialog>,
     ) {
         let mut hidden: Vec<i32> = self.hidden_players.iter().copied().collect();
         hidden.sort_unstable();
         let key = RenderKey {
-            analysis_key: analysis.key.clone(),
-            points_len: analysis.points.len(),
-            command: self.command,
-            from_tick: self.from_tick,
-            to_tick: self.to_tick,
+            selection: Selection {
+                command: self.command,
+                from_tick: self.from_tick,
+                to_tick: self.to_tick,
+                hidden,
+            },
             smoothing: self.smoothing,
-            hidden,
         };
         if self.cached_key.as_ref() == Some(&key) {
             self.pending_key = None;
@@ -276,12 +280,23 @@ impl HeatmapState {
             return;
         }
 
-        let points = self.points.clone();
-        let map_size = self.map_size;
-        let wanted = key.clone();
-        let job = cx
-            .background_executor()
-            .spawn(async move { draw_heatmap(&points, map_size, &wanted) });
+        let selected = match &self.selected {
+            Some(selected) if selected.key == key.selection => selected.clone(),
+            _ => {
+                let selected = Arc::new(SelectedPoints {
+                    key: key.selection.clone(),
+                    bins: OnceLock::new(),
+                });
+                self.selected = Some(selected.clone());
+                selected
+            }
+        };
+        let analysis = analysis.clone();
+        let smoothing = key.smoothing;
+        let job = cx.background_spawn(async move {
+            let map_size = (analysis.scenario.width, analysis.scenario.height);
+            draw_heatmap(&analysis.points, map_size, &selected, smoothing)
+        });
         let wanted = key.clone();
         self.pending_key = Some(key);
         self.drawing = Some(cx.spawn_in(window, async move |dialog, cx| {
@@ -304,6 +319,7 @@ impl HeatmapState {
     }
 
     pub fn cleanup(&mut self, window: &mut Window, cx: &mut App) {
+        self.cached_key = None;
         self.pending_key = None;
         self.drawing = None;
         if let Some(old) = self.cached_image.take() {
@@ -312,31 +328,35 @@ impl HeatmapState {
     }
 }
 
-/// Bin, blur and colour the points `key` selects into a `GRID`-square
-/// picture, and count them. Pure, so it can run on any thread.
+/// Count points once per selection, then blur and colour on a worker.
 fn draw_heatmap(
     points: &[ReplayPoint],
     (width, height): (i32, i32),
-    key: &RenderKey,
+    selected: &SelectedPoints,
+    smoothing: usize,
 ) -> (Arc<RenderImage>, usize) {
-    let mut included = 0usize;
-    let raw = heatmap_bins(points, width, height, GRID, |point| {
-        let keep = point.tick >= key.from_tick
-            && point.tick <= key.to_tick
-            && key.hidden.binary_search(&point.source).is_err()
-            && (key.command < 0 || point.command == key.command);
-        if keep {
-            included += 1;
-        }
-        keep
+    let (raw, included) = selected.bins.get_or_init(|| {
+        let key = &selected.key;
+        let mut included = 0usize;
+        let raw = heatmap_bins(points, width, height, GRID, |point| {
+            let keep = point.tick >= key.from_tick
+                && point.tick <= key.to_tick
+                && key.hidden.binary_search(&point.source).is_err()
+                && (key.command < 0 || point.command == key.command);
+            if keep {
+                included += 1;
+            }
+            keep
+        });
+        (raw, included)
     });
-    let bins = blur_bins(&raw, key.smoothing);
+    let bins = blur_bins(raw, smoothing);
     (
         Arc::new(RenderImage::new(vec![image::Frame::new(heatmap_pixels(
             &bins.cells,
             bins.peak,
         ))])),
-        included,
+        *included,
     )
 }
 
@@ -359,7 +379,7 @@ fn heatmap_pixels(cells: &[f32], peak: f32) -> image::RgbaImage {
 impl ReplayInsightsDialog {
     pub(super) fn render_heatmap(
         &mut self,
-        analysis: &ReplayAnalysis,
+        analysis: &Arc<ReplayAnalysis>,
         zoomed: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -696,7 +716,7 @@ impl ReplayInsightsDialog {
 
 #[cfg(test)]
 mod tests {
-    use super::{draw_heatmap, heatmap_pixels, RenderKey, GRID};
+    use super::{draw_heatmap, heatmap_pixels, OnceLock, SelectedPoints, Selection, GRID};
     use faf_domain::state::ReplayPoint;
 
     #[test]
@@ -724,16 +744,19 @@ mod tests {
             point(5, 2, 2),
             point(5, 1, 3),
         ];
-        let key = RenderKey {
-            analysis_key: String::new(),
-            points_len: points.len(),
-            command: 2,
-            from_tick: 0,
-            to_tick: 10,
-            smoothing: 1,
-            hidden: vec![2],
+        let selected = SelectedPoints {
+            key: Selection {
+                command: 2,
+                from_tick: 0,
+                to_tick: 10,
+                hidden: vec![2],
+            },
+            bins: OnceLock::new(),
         };
-        let (_, included) = draw_heatmap(&points, (256, 256), &key);
+        let (_, included) = draw_heatmap(&points, (256, 256), &selected, 1);
+        assert_eq!(included, 1);
+        // No second pass over the points when just the radius changes.
+        let (_, included) = draw_heatmap(&[], (256, 256), &selected, 3);
         assert_eq!(included, 1);
     }
 }

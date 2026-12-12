@@ -662,12 +662,12 @@ fn recompute_recommendations(ctx: &ServiceCtx, out: &EventSink, always: bool) {
 /// by a command, so it watches the event stream. Called once from the runtime
 /// loop; the task lives for the process.
 pub fn spawn(ctx: Arc<ServiceCtx>, sink: EventSink) {
-    let events = sink.subscribe();
+    let events = sink.subscribe_shared();
     tokio::spawn(async move { watch(events, ctx, sink).await });
 }
 
 async fn watch(
-    mut events: tokio::sync::broadcast::Receiver<AppEvent>,
+    mut events: tokio::sync::broadcast::Receiver<Arc<AppEvent>>,
     ctx: Arc<ServiceCtx>,
     sink: EventSink,
 ) {
@@ -681,7 +681,7 @@ async fn watch(
             Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
         };
 
-        let game_ended = if matches!(event, Some(AppEvent::Lobby(_)) | None) {
+        let game_ended = if matches!(event.as_deref(), Some(AppEvent::Lobby(_)) | None) {
             let playing = sink.with_state(is_playing);
             let ended = was_playing && !playing;
             was_playing = playing;
@@ -690,7 +690,7 @@ async fn watch(
             false
         };
 
-        let reaction = match &event {
+        let reaction = match event.as_deref() {
             // First, so a game that ended during a lag is still rescanned.
             _ if game_ended => Reaction::Rescan,
             Some(AppEvent::Auth(AuthEvent::LoggedIn { .. } | AuthEvent::TestLoggedIn { .. })) => {

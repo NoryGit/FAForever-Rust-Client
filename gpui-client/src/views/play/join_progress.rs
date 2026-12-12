@@ -269,6 +269,22 @@ fn phase_label(step: &JoinStep) -> String {
     }
 }
 
+// Only this leaf changes on a timer tick. The shell observes the dialog
+// for visibility changes and does not need a dialog notification per tick.
+struct Sweep(f32);
+
+impl Render for Sweep {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(relative(-0.35 + self.0 * 1.35))
+            .w(relative(0.35))
+            .bg(tokens(cx).accent)
+    }
+}
+
 /// Window-level join progress overlay mounted by [`crate::shell::Shell`].
 pub struct JoinProgressDialog {
     core: Entity<Core>,
@@ -285,7 +301,7 @@ pub struct JoinProgressDialog {
     launch_seen: Option<GameLaunch>,
     steps: Vec<String>,
     show_log: bool,
-    sweep_phase: f32,
+    sweep: Entity<Sweep>,
     sweep_task: Option<Task<()>>,
     _subscription: Subscription,
 }
@@ -321,7 +337,7 @@ impl JoinProgressDialog {
             launch_seen: None,
             steps: Vec::new(),
             show_log: false,
-            sweep_phase: 0.0,
+            sweep: cx.new(|_| Sweep(0.0)),
             sweep_task: None,
             _subscription: subscription,
         };
@@ -434,8 +450,10 @@ impl JoinProgressDialog {
                             this.sweep_task = None;
                             return false;
                         }
-                        this.sweep_phase = (this.sweep_phase + 40.0 / 1400.0) % 1.0;
-                        cx.notify();
+                        this.sweep.update(cx, |sweep, cx| {
+                            sweep.0 = (sweep.0 + 40.0 / 1400.0) % 1.0;
+                            cx.notify();
+                        });
                         true
                     })
                     .unwrap_or(false);
@@ -445,7 +463,7 @@ impl JoinProgressDialog {
             }));
         } else if !should_sweep {
             self.sweep_task = None;
-            self.sweep_phase = 0.0;
+            self.sweep.update(cx, |sweep, _| sweep.0 = 0.0);
         }
     }
 
@@ -892,7 +910,6 @@ impl JoinProgressDialog {
         colors: &Tokens,
     ) -> impl IntoElement {
         let reduce_motion = colors.reduce_motion;
-        let sweep = self.sweep_phase;
 
         div()
             .id("join-progress-bar")
@@ -924,19 +941,7 @@ impl JoinProgressDialog {
                         None if reduce_motion => {
                             t.child(div().size_full().bg(colors.accent.opacity(0.4)))
                         }
-                        None => {
-                            // 35% width sweeping smoothly from -35% to +100%.
-                            let left = -0.35 + sweep * 1.35;
-                            t.child(
-                                div()
-                                    .absolute()
-                                    .top_0()
-                                    .bottom_0()
-                                    .left(relative(left))
-                                    .w(relative(0.35))
-                                    .bg(colors.accent),
-                            )
-                        }
+                        None => t.child(self.sweep.clone()),
                     });
 
                 let label_color = if active {

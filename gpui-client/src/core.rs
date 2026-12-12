@@ -272,7 +272,7 @@ fn start_with_ports(
     runtime.spawn(app_loop.run());
 
     let (tx, mut rx) = mpsc::unbounded_channel::<Slice>();
-    let mut events = app.subscribe();
+    let mut events = app.subscribe_shared();
     runtime.spawn(async move {
         loop {
             let slice = match events.recv().await {

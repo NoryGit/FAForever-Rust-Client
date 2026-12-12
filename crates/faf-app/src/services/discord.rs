@@ -38,7 +38,7 @@ const WAIT_POLL: Duration = Duration::from_millis(250);
 ///
 /// Called once from the runtime loop. Both tasks live for the process.
 pub fn spawn(ctx: Arc<ServiceCtx>, sink: EventSink) {
-    let events = sink.subscribe();
+    let events = sink.subscribe_shared();
     let watcher_ctx = ctx.clone();
     let watcher_sink = sink.clone();
     tokio::spawn(async move { watch_presence(events, watcher_ctx, watcher_sink).await });
@@ -48,7 +48,7 @@ pub fn spawn(ctx: Arc<ServiceCtx>, sink: EventSink) {
 
 /// Recompute the presence after every event that could change it.
 async fn watch_presence(
-    mut events: tokio::sync::broadcast::Receiver<AppEvent>,
+    mut events: tokio::sync::broadcast::Receiver<Arc<AppEvent>>,
     ctx: Arc<ServiceCtx>,
     sink: EventSink,
 ) {

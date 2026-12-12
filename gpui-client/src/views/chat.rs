@@ -116,17 +116,14 @@ impl ChatView {
         log.set_follow_mode(FollowMode::Tail);
         let weak = cx.weak_entity();
         log.set_scroll_handler(move |event, window, cx| {
-            let request_history = event.is_scrolled && event.visible_range.start == 0;
+            // GPUI already notifies the list's view after every scroll. Only
+            // reaching the beginning needs work outside the ListState borrow.
+            if !event.is_scrolled || event.visible_range.start != 0 {
+                return;
+            }
             let weak = weak.clone();
             window.defer(cx, move |window, cx| {
-                // The callback runs while ListState is borrowed internally.
-                // Queue history loads and any remeasurement outside that borrow.
-                let _ = weak.update(cx, |this, cx| {
-                    if request_history {
-                        this.load_earlier(window, cx);
-                    }
-                    cx.notify();
-                });
+                let _ = weak.update(cx, |this, cx| this.load_earlier(window, cx));
             });
         });
 

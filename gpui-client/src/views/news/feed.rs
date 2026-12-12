@@ -53,11 +53,16 @@ pub struct Feed {
 /// Fetch both files. The stories are the tab; the boxes under them are a
 /// bonus, so a failure there leaves them out rather than failing the tab.
 pub async fn fetch(client: Arc<dyn HttpClient>) -> anyhow::Result<Feed> {
-    let posts = parse_posts(&get(&client, POSTS_URL).await?)?;
-    let invitations = match get(&client, COMMUNITY_URL).await {
-        Ok(body) => parse_invitations(&body),
-        Err(_) => Vec::new(),
+    let stories = async { parse_posts(&get(&client, POSTS_URL).await?) };
+    let community = async {
+        Ok::<_, anyhow::Error>(match get(&client, COMMUNITY_URL).await {
+            Ok(body) => parse_invitations(&body),
+            Err(_) => Vec::new(),
+        })
     };
+    // A story failure still returns immediately. The optional file cannot
+    // fail the tab or make a failed story request wait for its timeout.
+    let (posts, invitations) = tokio::try_join!(stories, community)?;
     Ok(Feed { posts, invitations })
 }
 

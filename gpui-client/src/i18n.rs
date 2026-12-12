@@ -8,7 +8,6 @@
 //! outright, else the system language, else English. Switching the language
 //! through [`set_language`] notifies subscribers so open windows redraw.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Once, OnceLock};
@@ -18,14 +17,8 @@ use tokio::sync::watch;
 
 const DEFAULT_LOCALE: &str = "en";
 
-const CATALOGS: [(&str, &str); 6] = [
-    ("en", include_str!("../../ui/src/i18n/catalog/en.ts")),
-    ("de", include_str!("../../ui/src/i18n/catalog/de.ts")),
-    ("es", include_str!("../../ui/src/i18n/catalog/es.ts")),
-    ("fr", include_str!("../../ui/src/i18n/catalog/fr.ts")),
-    ("pl", include_str!("../../ui/src/i18n/catalog/pl.ts")),
-    ("ru", include_str!("../../ui/src/i18n/catalog/ru.ts")),
-];
+type Catalog = phf::Map<&'static str, Message>;
+include!(concat!(env!("OUT_DIR"), "/catalogs.rs"));
 
 /// GPUI global carrying the active language code, updated by the shell on
 /// every switch so views that hold cached text (such as input placeholders)
@@ -37,16 +30,16 @@ impl Global for ActiveLanguage {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Message {
-    Plain(String),
-    Plural(PluralMessage),
+    Plain(&'static str),
+    Plural(&'static PluralMessage),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct PluralMessage {
-    one: Option<String>,
-    few: Option<String>,
-    many: Option<String>,
-    other: String,
+    one: Option<&'static str>,
+    few: Option<&'static str>,
+    many: Option<&'static str>,
+    other: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,14 +51,14 @@ enum PluralCategory {
 }
 
 impl PluralMessage {
-    fn select(&self, category: PluralCategory) -> &str {
+    fn select(&self, category: PluralCategory) -> &'static str {
         match category {
-            PluralCategory::One => self.one.as_deref(),
-            PluralCategory::Few => self.few.as_deref(),
-            PluralCategory::Many => self.many.as_deref(),
+            PluralCategory::One => self.one,
+            PluralCategory::Few => self.few,
+            PluralCategory::Many => self.many,
             PluralCategory::Other => None,
         }
-        .unwrap_or(&self.other)
+        .unwrap_or(self.other)
     }
 }
 
@@ -117,221 +110,8 @@ fn plural_category(language: &str, count: f64) -> PluralCategory {
     }
 }
 
-/// Minimal parser for the exported object literal in `ui/src/i18n/catalog/*.ts`.
-/// Handles `//` and `/* */` comments, multi-line strings, and `{ one, other }`
-/// (plus optional CLDR categories such as `few` and `many`) plural objects.
-fn parse(source: &str) -> HashMap<String, Message> {
-    match parse_strict(source) {
-        Ok(entries) => entries,
-        Err((entries, reason)) => {
-            tracing::warn!(%reason, parsed = entries.len(), "translation catalogue ended early");
-            entries
-        }
-    }
-}
-
-fn parse_strict(
-    source: &str,
-) -> Result<HashMap<String, Message>, (HashMap<String, Message>, String)> {
-    let mut entries = HashMap::new();
-    let Some(export_pos) = source.find("export const ") else {
-        return Err((entries, "missing `export const`".into()));
-    };
-    let after_export = &source[export_pos..];
-    let Some(eq_pos) = after_export.find('=') else {
-        return Err((entries, "missing `=` after `export const`".into()));
-    };
-    let mut parser = TsObjectParser::new(&after_export[eq_pos + 1..]);
-    parser.skip_ws_and_comments();
-    if !parser.eat_byte(b'{') {
-        return Err((entries, "missing opening `{`".into()));
-    }
-    loop {
-        parser.skip_ws_and_comments();
-        if parser.eat_byte(b'}') {
-            return Ok(entries);
-        }
-        if parser.is_eof() {
-            return Err((entries, "unexpected end of file before `}`".into()));
-        }
-        let Some(key) = parser.parse_string() else {
-            return Err((
-                entries,
-                format!("expected string key at byte {}", parser.pos),
-            ));
-        };
-        parser.skip_ws_and_comments();
-        if !parser.eat_byte(b':') {
-            return Err((entries, format!("expected `:` after key `{key}`")));
-        }
-        parser.skip_ws_and_comments();
-        match parser.peek_byte() {
-            Some(b'"') => {
-                let Some(value) = parser.parse_string() else {
-                    return Err((entries, format!("invalid string value for key `{key}`")));
-                };
-                entries.insert(key, Message::Plain(value));
-            }
-            Some(b'{') => {
-                let Some(plural) = parser.parse_plural() else {
-                    return Err((entries, format!("invalid plural object for key `{key}`")));
-                };
-                entries.insert(key, Message::Plural(plural));
-            }
-            _ => {
-                return Err((entries, format!("unexpected value for key `{key}`")));
-            }
-        }
-        parser.skip_ws_and_comments();
-        parser.eat_byte(b',');
-    }
-}
-
-struct TsObjectParser<'a> {
-    src: &'a str,
-    bytes: &'a [u8],
-    pos: usize,
-}
-
-impl<'a> TsObjectParser<'a> {
-    fn new(src: &'a str) -> Self {
-        Self {
-            src,
-            bytes: src.as_bytes(),
-            pos: 0,
-        }
-    }
-
-    fn is_eof(&self) -> bool {
-        self.pos >= self.bytes.len()
-    }
-
-    fn peek_byte(&self) -> Option<u8> {
-        self.bytes.get(self.pos).copied()
-    }
-
-    fn eat_byte(&mut self, expected: u8) -> bool {
-        if self.peek_byte() == Some(expected) {
-            self.pos += 1;
-            true
-        } else {
-            false
-        }
-    }
-
-    fn skip_ws_and_comments(&mut self) {
-        loop {
-            while let Some(b) = self.peek_byte() {
-                if b.is_ascii_whitespace() {
-                    self.pos += 1;
-                } else {
-                    break;
-                }
-            }
-            if self.src[self.pos..].starts_with("//") {
-                self.pos += 2;
-                while let Some(b) = self.peek_byte() {
-                    self.pos += 1;
-                    if b == b'\n' {
-                        break;
-                    }
-                }
-            } else if self.src[self.pos..].starts_with("/*") {
-                self.pos += 2;
-                if let Some(end) = self.src[self.pos..].find("*/") {
-                    self.pos += end + 2;
-                } else {
-                    self.pos = self.bytes.len();
-                    break;
-                }
-            } else {
-                break;
-            }
-        }
-    }
-
-    fn parse_string(&mut self) -> Option<String> {
-        if !self.eat_byte(b'"') {
-            return None;
-        }
-        let start = self.pos - 1;
-        while let Some(b) = self.peek_byte() {
-            self.pos += 1;
-            match b {
-                b'\\' => {
-                    if !self.is_eof() {
-                        self.pos += 1;
-                    }
-                }
-                b'"' => {
-                    return serde_json::from_str::<String>(&self.src[start..self.pos]).ok();
-                }
-                _ => {}
-            }
-        }
-        None
-    }
-
-    fn parse_property_name(&mut self) -> Option<String> {
-        if self.peek_byte() == Some(b'"') {
-            return self.parse_string();
-        }
-        let start = self.pos;
-        while let Some(b) = self.peek_byte() {
-            if b.is_ascii_alphanumeric() || b == b'_' {
-                self.pos += 1;
-            } else {
-                break;
-            }
-        }
-        (self.pos > start).then(|| self.src[start..self.pos].to_string())
-    }
-
-    fn parse_plural(&mut self) -> Option<PluralMessage> {
-        if !self.eat_byte(b'{') {
-            return None;
-        }
-        let mut plural = PluralMessage::default();
-        let mut saw_other = false;
-        loop {
-            self.skip_ws_and_comments();
-            if self.eat_byte(b'}') {
-                break;
-            }
-            let field = self.parse_property_name()?;
-            self.skip_ws_and_comments();
-            if !self.eat_byte(b':') {
-                return None;
-            }
-            self.skip_ws_and_comments();
-            let value = self.parse_string()?;
-            match field.as_str() {
-                "one" => plural.one = Some(value),
-                "few" => plural.few = Some(value),
-                "many" => plural.many = Some(value),
-                "other" => {
-                    plural.other = value;
-                    saw_other = true;
-                }
-                _ => {}
-            }
-            self.skip_ws_and_comments();
-            self.eat_byte(b',');
-        }
-        saw_other.then_some(plural)
-    }
-}
-
 fn locale_index(code: &str) -> Option<usize> {
     CATALOGS.iter().position(|(name, _)| *name == code)
-}
-
-fn catalog_by_index(index: usize) -> &'static HashMap<String, Message> {
-    type Catalogue = HashMap<String, Message>;
-    static PARSED: [OnceLock<Catalogue>; CATALOGS.len()] =
-        [const { OnceLock::new() }; CATALOGS.len()];
-    let index = if index < CATALOGS.len() { index } else { 0 };
-    PARSED[index].get_or_init(|| parse(CATALOGS[index].1))
 }
 
 /// Whether `code` is an exact shipped catalogue code (`"en"`, `"de"`, ...).
@@ -391,18 +171,18 @@ fn interpolate(template: &str, args: &[(&str, &str)]) -> String {
     out
 }
 
-fn t_at(index: usize, key: &str, args: &[(&str, &str)]) -> String {
+fn template_at<'a>(index: usize, key: &'a str, args: &[(&str, &str)]) -> &'a str {
     let resolved = CATALOGS[index].0;
-    let (message, message_locale) = match catalog_by_index(index).get(key) {
+    let (message, message_locale) = match CATALOGS[index].1.get(key) {
         Some(message) => (message, resolved),
-        None if index != 0 => match catalog_by_index(0).get(key) {
+        None if index != 0 => match CATALOGS[0].1.get(key) {
             Some(message) => (message, DEFAULT_LOCALE),
-            None => return interpolate(key, args),
+            None => return key,
         },
-        None => return interpolate(key, args),
+        None => return key,
     };
-    let template = match message {
-        Message::Plain(text) => text.as_str(),
+    match message {
+        Message::Plain(text) => text,
         Message::Plural(plural) => {
             let count = args
                 .iter()
@@ -411,8 +191,20 @@ fn t_at(index: usize, key: &str, args: &[(&str, &str)]) -> String {
                 .unwrap_or(0.0);
             plural.select(plural_category(message_locale, count))
         }
-    };
-    interpolate(template, args)
+    }
+}
+
+fn t_at(index: usize, key: &str, args: &[(&str, &str)]) -> String {
+    interpolate(template_at(index, key, args), args)
+}
+
+/// A label with a static key needs no allocation, including on fallback.
+pub fn label(key: &'static str) -> gpui_kit::SharedString {
+    gpui_kit::SharedString::new_static(template_at(
+        LANGUAGE_INDEX.load(Ordering::Relaxed),
+        key,
+        &[],
+    ))
 }
 
 /// The text for `key` in `language`, falling back to English and then to the
@@ -644,7 +436,7 @@ mod tests {
     fn reads_navigation_labels_in_every_language() {
         assert_eq!(t_in("en", "nav.tab.chat.label", &[]), "Chat");
         assert_eq!(t_in("de", "nav.tab.maps.label", &[]), "Karten");
-        for (language, _) in CATALOGS {
+        for (language, _) in &CATALOGS {
             assert_ne!(
                 t_in(language, "nav.tab.settings.label", &[]),
                 "nav.tab.settings.label"
@@ -678,11 +470,7 @@ mod tests {
             "FAF Live - 42 watching"
         );
 
-        // Every catalogue parses cleanly to its closing `}` without stopping early.
-        for (code, source) in CATALOGS {
-            let entries = parse_strict(source).unwrap_or_else(|(_, reason)| {
-                panic!("{code}: failed to parse full catalogue: {reason}")
-            });
+        for (code, entries) in &CATALOGS {
             let plurals = entries
                 .values()
                 .filter(|m| matches!(m, Message::Plural(_)))
