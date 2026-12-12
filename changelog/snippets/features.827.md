@@ -1,2 +1,10 @@
 - A beta of the new native client, built without a web view, is on the release page beside the regular installer.
 - In the native beta, Settings, Appearance, "Interface scale" says that it only applies to the standard client.
+- In the native beta, a Swiss tournament lists its deciders for the final under their own tab.
+- In the native beta, a tournament's qualifying bracket is drawn above the playoffs with numbered rounds.
+- In the native beta, organisers can choose the "Snake, last captain first" draft order.
+- In the native beta, signing up for a tournament that requires a Discord name asks for it and offers no Skip.
+- In the native beta, tournament chat messages from the linked Discord channel are marked "[Discord]".
+- In the native beta, a bounty auction draft says it runs on the tournament website, with a link to it.
+- In the native beta, a team withdrawn from a running Swiss says so in the standings.
+- In the native beta, a failed map or mod upload offers its error details with a Copy button.

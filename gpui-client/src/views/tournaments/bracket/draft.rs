@@ -40,10 +40,10 @@ pub(super) fn render(
             panel(colors)
                 .child(heading("draft-rules", t("tournaments.teams.howPlaces")))
                 .child(t("tournaments.draft.captainsAreTeams"))
-                .child(t(if event.draft_snakes {
-                    "tournaments.draft.orderSnake"
-                } else {
-                    "tournaments.draft.orderLinear"
+                .child(t(match event.draft_order {
+                    DraftOrder::Linear => "tournaments.draft.orderLinear",
+                    DraftOrder::Snake => "tournaments.draft.orderSnake",
+                    DraftOrder::SnakeLast => "tournaments.draft.orderSnakeLast",
                 }))
                 .child(numbered(
                     "tournaments.draft.teamOf",
@@ -391,7 +391,24 @@ fn live(
     let mut banner = panel(colors)
         .when(may_pick, |card| card.border_color(colors.accent))
         .child(heading("draft-heading", t("tournaments.draft.heading")));
-    if let Some(turn) = event.draft_turn() {
+    if draft.auction {
+        // A bounty auction has no pick order to walk: the captains bid on the
+        // website and the teams here fill as players are sold. It used to read
+        // as a draft already finished (the web's `LiveDraft`).
+        banner = banner.child(muted(t("tournaments.draft.auction"), colors));
+        if let Some(url) =
+            crate::views::tournaments::event_frame::event_link(&state.asset_base, &event.id)
+        {
+            banner = banner.child(
+                actions(colors).child(
+                    crate::controls::button("draft-auction-website")
+                        .label(t("tournaments.manage.open"))
+                        .icon(gpui_kit::component::IconName::ExternalLink)
+                        .on_click(move |_, _, cx| cx.open_url(&url)),
+                ),
+            );
+        }
+    } else if let Some(turn) = event.draft_turn() {
         let line = t_args(
             "tournaments.draft.onTheClock",
             &[("team", &name_of(event, Some(turn)))],

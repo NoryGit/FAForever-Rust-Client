@@ -546,7 +546,7 @@ fn read_draft(
         next.team_size = format.team_size;
         next.formation = format.formation;
         next.bracket_kind = format.bracket_kind;
-        next.draft_snakes = format.draft_snakes;
+        next.draft_order = format.draft_order;
         next.swiss = format.swiss;
         next.picks = format.picks;
         next.tiebreak = format.tiebreak;
@@ -607,7 +607,7 @@ fn draft_of(event: &Tourney) -> TourneyDraft {
         plan: event.plan,
         veto: event.veto.clone(),
         min_teams: event.min_teams,
-        draft_snakes: event.draft_snakes,
+        draft_order: event.draft_order,
         category: event.category,
         competition: event.competition,
         team_size: event.team_size,
@@ -639,7 +639,7 @@ fn format_of(draft: &TourneyDraft) -> FormatDraft {
         team_size: draft.team_size,
         formation: draft.formation,
         bracket_kind: draft.bracket_kind,
-        draft_snakes: draft.draft_snakes,
+        draft_order: draft.draft_order,
     }
 }
 

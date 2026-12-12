@@ -12,6 +12,8 @@ use crate::i18n::{t, t_args};
 use crate::theme::tokens;
 
 const MAX_HANDLE_LENGTH: usize = 40;
+/// The shortest handle the service counts as given.
+const DISCORD_MIN: usize = 2;
 const MIN_RATING: f64 = 0.;
 const MAX_RATING: f64 = 4000.;
 
@@ -144,7 +146,9 @@ impl SignUpDialog {
         }
     }
 
-    fn availability(&self, cx: &App) -> (bool, bool, bool) {
+    /// Whether the event needs a rating, takes this signup, is busy, and refuses
+    /// a signup without a Discord handle on the account.
+    fn availability(&self, cx: &App) -> (bool, bool, bool, bool) {
         self.core.read(cx).read(|state| {
             let tourney = &state.tourney;
             let event = event(tourney, &self.event_id);
@@ -152,8 +156,15 @@ impl SignUpDialog {
                 event.is_some_and(Tourney::signup_needs_rating),
                 event.is_some_and(Tourney::may_sign_up),
                 tourney.pending.is_some(),
+                event.is_some_and(|event| event.require_discord),
             )
         })
+    }
+
+    /// Whether the handle field satisfies an event that requires one: the
+    /// service counts two characters as given (the web's `DISCORD_MIN`).
+    fn handle_ok(&self, required: bool, cx: &App) -> bool {
+        !required || self.handle.read(cx).value().trim().chars().count() >= DISCORD_MIN
     }
 
     fn entered_rating(&self, needs_rating: bool, cx: &App) -> Result<Option<i32>, ()> {
@@ -169,8 +180,8 @@ impl SignUpDialog {
     }
 
     fn submit(&mut self, save_handle: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let (needs_rating, eligible, busy) = self.availability(cx);
-        if self.submitted || busy || !eligible {
+        let (needs_rating, eligible, busy, required) = self.availability(cx);
+        if self.submitted || busy || !eligible || !self.handle_ok(required, cx) {
             return;
         }
         let Ok(rating) = self.entered_rating(needs_rating, cx) else {
@@ -178,18 +189,29 @@ impl SignUpDialog {
         };
         self.submitted = true;
 
-        let core = self.core.read(cx);
         let typed = self.handle.read(cx).value();
-        let handle = typed.trim();
-        if save_handle && handle != self.saved_handle.trim() {
-            core.dispatch(TourneyRead::SetDiscord {
-                handle: handle.to_owned(),
-            });
-        }
-        core.dispatch(TourneyWrite::SignUp {
+        let handle = typed.trim().to_owned();
+        let sign_up = TourneyWrite::SignUp {
             tournament_id: self.event_id.clone(),
             rating,
-        });
+        };
+        if save_handle && handle != self.saved_handle.trim() {
+            // Waited for: saving the handle is a read and the signup a queued
+            // write, so sent together the signup could arrive first, and an
+            // event that requires the handle refused it (the web's `settle`).
+            let saving = self
+                .core
+                .read(cx)
+                .dispatch_and_wait(TourneyRead::SetDiscord { handle });
+            let core = self.core.clone();
+            cx.spawn(async move |_, cx| {
+                let _ = saving.await;
+                core.read_with(cx, |core, _| core.dispatch(sign_up));
+            })
+            .detach();
+        } else {
+            self.core.read(cx).dispatch(sign_up);
+        }
         window.close_dialog(cx);
     }
 }
@@ -197,9 +219,10 @@ impl SignUpDialog {
 impl Render for SignUpDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = tokens(cx).clone();
-        let (needs_rating, eligible, busy) = self.availability(cx);
+        let (needs_rating, eligible, busy, required) = self.availability(cx);
         let changed = self.handle.read(cx).value().trim() != self.saved_handle.trim();
-        let disabled = busy || !eligible || self.entered_rating(needs_rating, cx).is_err();
+        let rating_blocked = busy || !eligible || self.entered_rating(needs_rating, cx).is_err();
+        let disabled = rating_blocked || !self.handle_ok(required, cx);
         let field = |state, label, hint| {
             let label = t(label);
             div()
@@ -246,7 +269,12 @@ impl Render for SignUpDialog {
             .child(field(
                 &self.handle,
                 "tournaments.signup.discord",
-                "tournaments.signup.discordHint",
+                // An event that requires the handle says so, and offers no skip.
+                if required {
+                    "tournaments.signup.discordRequired"
+                } else {
+                    "tournaments.signup.discordHint"
+                },
             ))
             .when(needs_rating, |form| {
                 form.child(field(
@@ -274,15 +302,17 @@ impl Render for SignUpDialog {
                                 this.submit(true, window, cx);
                             })),
                     )
-                    .child(
-                        crate::controls::button("tournament-signup-skip")
-                            .h(px(32.))
-                            .label(t("tournaments.signup.skip"))
-                            .disabled(disabled)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.submit(false, window, cx);
-                            })),
-                    )
+                    .when(!required, |row| {
+                        row.child(
+                            crate::controls::button("tournament-signup-skip")
+                                .h(px(32.))
+                                .label(t("tournaments.signup.skip"))
+                                .disabled(rating_blocked)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.submit(false, window, cx);
+                                })),
+                        )
+                    })
                     .child(
                         crate::controls::button("tournament-signup-cancel")
                             .h(px(32.))

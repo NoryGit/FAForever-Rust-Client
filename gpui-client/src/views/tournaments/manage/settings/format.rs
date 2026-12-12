@@ -246,19 +246,21 @@ pub(super) fn structure_fields(
             .when(|v| {
                 v.text("competition") != "ffa" && v.number("team-size").is_some_and(|n| n > 1)
             }),
-            if create {
-                Field::options(
-                    "draft-order",
-                    "tournaments.form.draftOrder",
-                    if held.draft_snakes { "snake" } else { "linear" },
-                    &[
-                        ("linear", "tournaments.form.draftLinear"),
-                        ("snake", "tournaments.form.draftSnake"),
-                    ],
-                )
-            } else {
-                Field::check("snake", "tournaments.format.snake", held.draft_snakes)
-            }
+            // Three orders since the service added "snake last"; the web asks
+            // with the same select when creating and when editing.
+            Field::options(
+                "draft-order",
+                "tournaments.form.draftOrder",
+                held.draft_order.as_wire(),
+                &[
+                    (DraftOrder::Linear.as_wire(), "tournaments.form.draftLinear"),
+                    (DraftOrder::Snake.as_wire(), "tournaments.form.draftSnake"),
+                    (
+                        DraftOrder::SnakeLast.as_wire(),
+                        "tournaments.form.draftSnakeLast",
+                    ),
+                ],
+            )
             .when(|v| {
                 v.text("competition") != "ffa"
                     && v.text("formation") == "draft"
@@ -660,8 +662,11 @@ pub(super) fn read_format(v: &Values, mut format: FormatDraft, setup: bool) -> O
         } else {
             Formation::from_wire(v.text("formation"))
         };
-        format.draft_snakes = format.formation == Formation::Draft
-            && (v.flag("snake") || v.text("draft-order") == "snake");
+        format.draft_order = if format.formation == Formation::Draft {
+            DraftOrder::from_wire(v.text("draft-order"))
+        } else {
+            DraftOrder::Linear
+        };
     }
     if format.competition == Competition::FreeForAll {
         let mode = FfaMode::from_wire(v.text("ffa-mode"));

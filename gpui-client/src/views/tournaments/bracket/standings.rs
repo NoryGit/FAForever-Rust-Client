@@ -200,7 +200,14 @@ fn from_standings(
         _ => Vec::new(),
     };
     let cuts = event.swiss_cuts;
-    let with_status = kind == StandingsKind::Swiss && cuts.rounds().is_some();
+    // A team an organiser withdrew from the Swiss keeps its row and record and
+    // says why it plays no more rounds, as the web's `StandingsTable`.
+    let withdrawn_after = |team_id: &str| event.team(team_id).and_then(|team| team.withdrawn_after);
+    let with_status = kind == StandingsKind::Swiss
+        && (cuts.rounds().is_some()
+            || rows
+                .iter()
+                .any(|row| withdrawn_after(&row.team_id).is_some()));
     let last_col = if with_status {
         Some("tournaments.standings.status")
     } else if matches!(kind, StandingsKind::Swiss | StandingsKind::Points) {
@@ -238,7 +245,13 @@ fn from_standings(
                 |player| player.name.clone(),
             );
             let champion = row.outcome == StandingOutcome::Champion;
-            let result = if with_status {
+            let result = if let Some(round) = withdrawn_after(&row.team_id).filter(|_| with_status)
+            {
+                t_args(
+                    "tournaments.standings.withdrawn",
+                    &[("round", &round.to_string())],
+                )
+            } else if with_status {
                 cut_status(cuts, &row)
             } else {
                 outcome(&row.outcome)
@@ -288,6 +301,9 @@ fn outcome(outcome: &StandingOutcome) -> String {
                 BracketSide::ThirdPlace => "tournaments.bracket.thirdPlace",
                 BracketSide::Swiss => "tournaments.bracket.swiss",
                 BracketSide::FreeForAll => "tournaments.bracket.freeForAll",
+                BracketSide::Decider => "tournaments.bracket.decider",
+                BracketSide::QualifierWinners => "tournaments.bracket.qualifierWinners",
+                BracketSide::QualifierLosers => "tournaments.bracket.qualifierLosers",
             };
             return t_args(
                 "tournaments.standings.outIn",

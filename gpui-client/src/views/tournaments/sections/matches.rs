@@ -1207,6 +1207,10 @@ pub(super) fn round_label(m: &TourneyMatch) -> String {
     match m.bracket {
         BracketSide::GrandFinal => t("tournaments.bracket.grandFinal"),
         BracketSide::ThirdPlace => t("tournaments.bracket.thirdPlace"),
+        BracketSide::Decider => t("tournaments.bracket.decider"),
+        side @ (BracketSide::QualifierWinners | BracketSide::QualifierLosers) => {
+            crate::views::tournaments::shared::qualifier_round(side, m.round)
+        }
         _ => t_args(
             "tournaments.bracket.round",
             &[("round", &m.round.to_string())],

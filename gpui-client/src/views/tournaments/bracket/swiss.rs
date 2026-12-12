@@ -9,6 +9,8 @@ use presentation::{
 pub(super) enum Round {
     All,
     Final,
+    /// The deciders teams level on record play for a place in the final.
+    Deciders,
     Swiss(i32),
 }
 
@@ -66,8 +68,17 @@ pub(super) fn render(
             .matches
             .iter()
             .any(|entry| entry.bracket == BracketSide::GrandFinal);
+    // Teams level on record for a place in the final play for it first. They
+    // used to read as a winners bracket and be drawn as a playoff tree.
+    let deciders_exist = !playoffs
+        && event
+            .matches
+            .iter()
+            .any(|entry| entry.bracket == BracketSide::Decider);
     let latest = if final_exists {
         Round::Final
+    } else if deciders_exist {
+        Round::Deciders
     } else if played > 0 {
         Round::Swiss(played)
     } else {
@@ -80,12 +91,14 @@ pub(super) fn render(
             .filter(|round| match round {
                 Round::All => true,
                 Round::Final => final_exists,
+                Round::Deciders => deciders_exist,
                 Round::Swiss(number) => *number <= played,
             })
             .unwrap_or(latest);
     let label = |round| match round {
         Round::All => t("tournaments.bracket.allRounds"),
         Round::Final => t("tournaments.swiss.final"),
+        Round::Deciders => t("tournaments.bracket.decider"),
         Round::Swiss(round) => numbered("tournaments.bracket.round", "round", round),
     };
     let toolbar = actions(colors)
@@ -101,7 +114,7 @@ pub(super) fn render(
         .children(cut_label(event.swiss_cuts).map(|label| muted(label, colors).text_size(px(12.))))
         .child(div().flex_1());
     let mut body = panel(colors);
-    if played > 0 || final_exists {
+    if played > 0 || final_exists || deciders_exist {
         body = body.child(
             toolbar.child(
                 actions(colors)
@@ -115,12 +128,14 @@ pub(super) fn render(
                     .children(
                         std::iter::once(Round::All)
                             .chain((1..=played).map(Round::Swiss))
+                            .chain(deciders_exist.then_some(Round::Deciders))
                             .chain(final_exists.then_some(Round::Final))
                             .map(|round| {
                                 let ui = d.ui.clone();
                                 let id = match round {
                                     Round::All => 0,
                                     Round::Final => usize::MAX,
+                                    Round::Deciders => usize::MAX - 1,
                                     Round::Swiss(n) => n as usize,
                                 };
                                 button(("swiss-round-tab", id), label(round))
@@ -152,6 +167,16 @@ pub(super) fn render(
             event,
             Round::Final,
             label(Round::Final),
+            state,
+            d,
+            organiser,
+        ));
+    }
+    if deciders_exist && matches!(chosen, Round::All | Round::Deciders) {
+        body = body.child(round_block(
+            event,
+            Round::Deciders,
+            label(Round::Deciders),
             state,
             d,
             organiser,
@@ -198,7 +223,7 @@ pub(super) fn render(
         }
     }
     body.when(
-        played == 0 && !final_exists && event.status != TourneyStatus::Running,
+        played == 0 && !final_exists && !deciders_exist && event.status != TourneyStatus::Running,
         |body| body.child(muted(t("tournaments.bracket.notDrawn"), colors)),
     )
 }
@@ -213,6 +238,7 @@ fn round_block(
 ) -> Stateful<Div> {
     let (side, number) = match round {
         Round::Final => (BracketSide::GrandFinal, 1),
+        Round::Deciders => (BracketSide::Decider, 1),
         Round::Swiss(number) => (BracketSide::Swiss, number),
         Round::All => unreachable!(),
     };
@@ -220,7 +246,10 @@ fn round_block(
     let mut entries = event
         .matches
         .iter()
-        .filter(|entry| entry.bracket == side && (round == Round::Final || entry.round == number))
+        .filter(|entry| {
+            entry.bracket == side
+                && (matches!(round, Round::Final | Round::Deciders) || entry.round == number)
+        })
         .collect::<Vec<_>>();
     let records = records_before(&event.matches, number);
     order_swiss(&mut entries, &records);

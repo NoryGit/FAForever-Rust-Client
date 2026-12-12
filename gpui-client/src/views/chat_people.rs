@@ -1718,8 +1718,8 @@ mod tests {
                 .map(|&(board, rating)| PlayerLobbyRating {
                     leaderboard: board.into(),
                     rating,
-                    mean: rating,
-                    deviation: 0,
+                    mean: f64::from(rating),
+                    deviation: 0.0,
                     games_played: 1,
                 })
                 .collect(),

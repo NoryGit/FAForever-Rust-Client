@@ -765,6 +765,13 @@ fn round_key(key: &str) -> String {
     match BracketSide::from_wire(side) {
         BracketSide::GrandFinal => t("tournaments.bracket.grandFinal"),
         BracketSide::ThirdPlace => t("tournaments.bracket.thirdPlace"),
+        BracketSide::Decider => t("tournaments.bracket.decider"),
+        side @ (BracketSide::QualifierWinners | BracketSide::QualifierLosers) => {
+            crate::views::tournaments::shared::qualifier_round(
+                side,
+                round.parse().unwrap_or_default(),
+            )
+        }
         _ => t_args("tournaments.bracket.round", &[("round", round)]),
     }
 }

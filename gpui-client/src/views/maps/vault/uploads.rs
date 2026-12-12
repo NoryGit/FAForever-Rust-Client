@@ -51,6 +51,9 @@ pub(in crate::views) fn open(
             subject,
             accepted: false,
             preview: None,
+            details_open: false,
+            details_copied: false,
+            copied_reset: None,
             _subscription: subscription,
         }
     });
@@ -80,10 +83,122 @@ struct Publish {
     accepted: bool,
     /// The map's own picture from `state.uploads.preview`, decoded once.
     preview: Option<(String, std::sync::Arc<Image>)>,
+    /// Whether a failure's error report is unfolded (the web's `<details>`).
+    details_open: bool,
+    /// "Copied" on the report's button for two seconds after a copy.
+    details_copied: bool,
+    copied_reset: Option<Task<()>>,
     _subscription: Subscription,
 }
 
 impl Publish {
+    /// Everything the client knows about a failed publish, folded under the
+    /// sentence with a button to copy it, as the web's `UploadFailureDetails`:
+    /// the sentence is for the author, this for the administrator they ask.
+    fn failure_details(
+        &self,
+        details: SharedString,
+        theme: &crate::theme::Tokens,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let open = self.details_open;
+        let summary = div()
+            .id("upload-failure-summary")
+            .role(Role::Button)
+            .aria_label(t("uploads.errorDetails"))
+            .aria_expanded(open)
+            .tab_index(0)
+            .w_auto()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .cursor_pointer()
+            .text_color(theme.muted)
+            .hover(|style| style.text_color(theme.text))
+            .child(
+                crate::theme::icon(if open { "chevronDown" } else { "chevronRight" }).size(px(12.)),
+            )
+            .child(t("uploads.errorDetails"))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.details_open = !this.details_open;
+                cx.notify();
+            }));
+        let report = open.then(|| {
+            let copied = self.details_copied;
+            let copy_text = details.clone();
+            div()
+                .flex()
+                .flex_col()
+                .gap(theme.space(2))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(theme.space(2))
+                        .child(
+                            div()
+                                .text_color(theme.muted)
+                                .child(t("uploads.errorDetailsHint")),
+                        )
+                        .child(
+                            button(
+                                "upload-copy-details",
+                                if copied {
+                                    "uploads.copied"
+                                } else {
+                                    "uploads.copyDetails"
+                                },
+                            )
+                            .icon(crate::theme::icon(if copied { "check" } else { "copy" }))
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(
+                                        copy_text.to_string(),
+                                    ));
+                                    this.details_copied = true;
+                                    this.copied_reset = Some(cx.spawn(async move |this, cx| {
+                                        cx.background_executor()
+                                            .timer(std::time::Duration::from_secs(2))
+                                            .await;
+                                        let _ = this.update(cx, |this, cx| {
+                                            this.details_copied = false;
+                                            cx.notify();
+                                        });
+                                    }));
+                                    cx.notify();
+                                },
+                            )),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("upload-failure-report")
+                        .max_h(px(180.))
+                        .overflow_y_scroll()
+                        .p(theme.space(2))
+                        .rounded(theme.radius("sm"))
+                        .border_1()
+                        .border_color(theme.border)
+                        .bg(theme.surface_raised)
+                        .font_family(theme.mono_font_family.clone())
+                        .text_size(px(11.))
+                        .child(gpui_kit::base::SelectableText::new(
+                            "upload-failure-text",
+                            details,
+                        )),
+                )
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme.space(2))
+            .mt(theme.space(2))
+            .text_size(px(12.))
+            .child(summary)
+            .children(report)
+    }
+
     fn is_subject(&self, request: &UploadRequest) -> bool {
         request.kind == self.subject.kind
             && request.folder_name == self.subject.folder_name
@@ -173,7 +288,13 @@ impl Render for Publish {
             }
             UploadStatus::Finishing => Some(t("uploads.registering")),
             UploadStatus::Succeeded => Some(t("uploads.published")),
-            UploadStatus::Failed { reason } => Some(reason.clone()),
+            UploadStatus::Failed { reason, .. } => Some(reason.clone()),
+        };
+        let failure_details = match &status {
+            UploadStatus::Failed { details, .. } if !details.trim().is_empty() => {
+                Some(SharedString::from(details.clone()))
+            }
+            _ => None,
         };
         let map = request.kind == UploadKind::Map;
         let badge = presence
@@ -326,6 +447,7 @@ impl Render for Publish {
                     .text_color(color)
                     .child(line)
             }))
+            .children(failure_details.map(|details| self.failure_details(details, &theme, cx)))
             .children(status.percent().map(|percent| {
                 let label = format!("{percent}%");
                 div()

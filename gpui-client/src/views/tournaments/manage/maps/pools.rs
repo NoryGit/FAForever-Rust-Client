@@ -514,6 +514,11 @@ fn round_key_label(round: &RoundKey) -> String {
         BracketSide::GrandFinal => "tournaments.pools.roundGrandFinal",
         BracketSide::ThirdPlace => "tournaments.bracket.thirdPlace",
         BracketSide::Swiss => "tournaments.pools.roundSwiss",
+        // Neither is the end of the event, so neither gets the final's names.
+        BracketSide::Decider => "tournaments.bracket.decider",
+        BracketSide::QualifierWinners | BracketSide::QualifierLosers => {
+            return crate::views::tournaments::shared::qualifier_round(round.bracket, round.round);
+        }
         BracketSide::Losers if round.round == round.last_round => {
             "tournaments.pools.roundLosersFinal"
         }

@@ -111,11 +111,17 @@ pub(super) fn columns<'a>(
     let mut groups = BTreeMap::<_, Vec<_>>::new();
     for entry in entries {
         let group = match entry.bracket {
+            // A qualifying bracket is played before the playoffs, so it reads
+            // above them, as the web's `groupIntoSides`.
+            BracketSide::QualifierWinners => -2,
+            BracketSide::QualifierLosers => -1,
             BracketSide::Winners | BracketSide::GrandFinal => 0,
             BracketSide::Losers => 1,
             BracketSide::ThirdPlace => 2,
             BracketSide::Swiss => 3,
             BracketSide::FreeForAll => 4,
+            // Never drawn as a tree: the Swiss view lists them under their own tab.
+            BracketSide::Decider => 5,
         };
         groups
             .entry((group, entry.bracket == BracketSide::GrandFinal, entry.round))
@@ -462,6 +468,23 @@ pub(super) fn round_pool<'a>(
                 .then(|| event.pool_for_round(&format!("wb:{}", round - 1)))
                 .flatten()
                 .map(|pool| (pool, PoolSource::Semis))
+        })
+        .or_else(|| {
+            // Deciders without a pool of their own play the last Swiss round's,
+            // as the website does (its `swissLastRoundKey`).
+            (side == BracketSide::Decider)
+                .then(|| {
+                    event
+                        .matches
+                        .iter()
+                        .filter(|entry| entry.bracket == BracketSide::Swiss)
+                        .map(|entry| entry.round)
+                        .max()
+                })
+                .flatten()
+                .filter(|last| *last > 0)
+                .and_then(|last| event.pool_for_round(&format!("sw:{last}")))
+                .map(|pool| (pool, PoolSource::Round))
         })
         .or_else(|| {
             event

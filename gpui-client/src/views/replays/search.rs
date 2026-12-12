@@ -1287,13 +1287,6 @@ impl Form {
     fn online_notes(&self, cx: &App) -> Vec<AnyElement> {
         let query = self.query(&ReplayQuery::default(), cx);
         let mut notes = Vec::new();
-        if self.tags(cx).is_empty() {
-            match query.fallback_months() {
-                Some(3) => notes.push("replays.filters.dateFloor"),
-                Some(_) => notes.push("replays.filters.dateFloorWithPlayer"),
-                None => {}
-            }
-        }
         if query.sort_by == ReplaySortField::AverageRating {
             notes.push("replays.search.sort.averageRatingNote");
         }

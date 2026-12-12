@@ -44,6 +44,7 @@ fn team(id: &str, seed: i32, division: i32, members: i32) -> TourneyTeam {
         checked_in: false,
         eliminated: false,
         out: None,
+        withdrawn_after: None,
         final_rank: None,
         captain_renamed: false,
         join_requests: Vec::new(),
@@ -415,4 +416,73 @@ fn swiss_playoff_match_labels_name_the_stage() {
         match_label(&event, &entry("j", BracketSide::GrandFinal, 5, 0)),
         t("tournaments.swiss.final")
     );
+}
+
+#[test]
+fn deciders_and_qualifying_brackets_are_named_as_the_web_names_them() {
+    use elimination::match_label;
+    let single = Tourney {
+        bracket_kind: BracketKind::Single,
+        ..Default::default()
+    };
+    let decider = t("tournaments.bracket.decider");
+    assert_eq!(
+        match_label(&single, &entry("a", BracketSide::Decider, 1, 1)),
+        format!("{decider} 2")
+    );
+    assert_eq!(
+        match_label(&single, &entry("b", BracketSide::QualifierWinners, 2, 0)),
+        "Q R2 M1"
+    );
+    let mut losers = entry("c", BracketSide::QualifierLosers, 1, 2);
+    losers.division = 1;
+    assert_eq!(match_label(&single, &losers), "D1 Q LB R1 M3");
+    // A qualifying bracket ends where the playoffs begin, not in a final.
+    assert_eq!(
+        presentation::column_key(&single, BracketSide::QualifierWinners, 3, 3),
+        "tournaments.bracket.round"
+    );
+}
+
+#[test]
+fn qualifying_brackets_read_above_the_playoffs_and_deciders_apart() {
+    let matches = [
+        entry("w", BracketSide::Winners, 1, 0),
+        entry("q", BracketSide::QualifierWinners, 1, 0),
+        entry("d", BracketSide::Decider, 1, 0),
+        entry("l", BracketSide::QualifierLosers, 1, 0),
+    ];
+    let sides: Vec<BracketSide> = presentation::columns(&matches)
+        .iter()
+        .map(|side| side[0].side)
+        .collect();
+    assert_eq!(
+        sides,
+        [
+            BracketSide::QualifierWinners,
+            BracketSide::QualifierLosers,
+            BracketSide::Winners,
+            BracketSide::Decider,
+        ]
+    );
+}
+
+#[test]
+fn deciders_without_a_pool_play_the_last_swiss_rounds() {
+    use faf_domain::state::tourney::PoolAssignment;
+    let event = Tourney {
+        matches: vec![
+            entry("s1", BracketSide::Swiss, 1, 0),
+            entry("s3", BracketSide::Swiss, 3, 0),
+            entry("d", BracketSide::Decider, 1, 0),
+        ],
+        map_pools: vec![pool("first"), pool("late")],
+        pool_assign: vec![PoolAssignment {
+            round: "sw:3".into(),
+            pool_id: "late".into(),
+        }],
+        ..Default::default()
+    };
+    let (found, _) = presentation::round_pool(&event, BracketSide::Decider, 1, None).unwrap();
+    assert_eq!(found.id, "late");
 }

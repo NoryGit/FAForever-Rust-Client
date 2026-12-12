@@ -253,8 +253,8 @@ pub(super) fn rating_for_queue(
             .map(|r| r.update_time.clone())
             .unwrap_or_default(),
         rating: live_rating.rating,
-        mean: f64::from(live_rating.mean),
-        deviation: f64::from(live_rating.deviation),
+        mean: live_rating.mean,
+        deviation: live_rating.deviation,
         games_played: if live_rating.games_played > 0 {
             live_rating.games_played
         } else {
@@ -1230,8 +1230,8 @@ mod tests {
         let live = vec![PlayerLobbyRating {
             leaderboard: "tmm_4v4_full_share".into(),
             rating: 1125,
-            mean: 1320,
-            deviation: 64,
+            mean: 1320.0,
+            deviation: 64.0,
             games_played: 0,
         }];
         let resolved = rating_for_queue(&profile, "tmm4v4", &live).unwrap();
@@ -1492,8 +1492,8 @@ mod tests {
                 ratings: vec![PlayerLobbyRating {
                     leaderboard: "ladder_1v1".into(),
                     rating: 1400,
-                    mean: 1600,
-                    deviation: 60,
+                    mean: 1600.0,
+                    deviation: 60.0,
                     games_played: 50,
                 }],
                 ..Default::default()
@@ -1506,8 +1506,8 @@ mod tests {
                 ratings: vec![PlayerLobbyRating {
                     leaderboard: "ladder_1v1".into(),
                     rating: 1100,
-                    mean: 1300,
-                    deviation: 60,
+                    mean: 1300.0,
+                    deviation: 60.0,
                     games_played: 20,
                 }],
                 ..Default::default()

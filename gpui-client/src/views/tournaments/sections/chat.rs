@@ -993,7 +993,7 @@ impl Room {
                     SharedString::from(post.id.clone()),
                 ))
                 .role(Role::ListItem)
-                .aria_label(format!("{}: {}", post.author, post.body))
+                .aria_label(format!("{}: {}", post_sender(post), post.body))
                 .flex()
                 .flex_col()
                 .gap(palette.space(1))
@@ -1012,7 +1012,7 @@ impl Room {
                         .child(
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(post.author.clone()),
+                                .child(post_sender(post)),
                         )
                         .children(
                             post.at
@@ -1137,6 +1137,18 @@ fn highlights(post: &ChatPost, index: usize, search_match: Option<usize>, mentio
     search_match == Some(index) || mentioned || post.everyone || post.system
 }
 
+/// The name a post is shown under, as the web's `postSender`: a message from
+/// the Discord channel the room is linked with carries a Discord name, which
+/// can be anybody's, so it is marked and never reads as the FAF player of
+/// that name.
+fn post_sender(post: &ChatPost) -> String {
+    if post.from_discord {
+        format!("{} [Discord]", post.author)
+    } else {
+        post.author.clone()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use faf_domain::state::tourney::ChatPost;
@@ -1155,6 +1167,7 @@ mod tests {
             system: false,
             reply_to: None,
             everyone: false,
+            from_discord: false,
         };
         let old = vec![post("a", "One"), post("b", "Two"), post("c", "Three")];
         let list = ListState::new(old.len(), ListAlignment::Bottom, px(360.));

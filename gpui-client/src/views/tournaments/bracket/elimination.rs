@@ -916,6 +916,9 @@ pub(super) fn match_label(event: &Tourney, entry: &TourneyMatch) -> String {
         String::new()
     };
     match entry.bracket {
+        BracketSide::Decider => format!("{} {}", t("tournaments.bracket.decider"), entry.index + 1),
+        BracketSide::QualifierWinners => format!("{division}Q {number}"),
+        BracketSide::QualifierLosers => format!("{division}Q LB {number}"),
         BracketSide::Losers => format!("{division}LB {number}"),
         BracketSide::Winners if event.bracket_kind == BracketKind::Double => {
             format!("{division}WB {number}")
@@ -1068,6 +1071,8 @@ pub(super) fn render(
             let side_heading = match side_key {
                 BracketSide::Winners if has_losers => Some("tournaments.bracket.winners"),
                 BracketSide::Losers => Some("tournaments.bracket.losers"),
+                BracketSide::QualifierWinners => Some("tournaments.bracket.qualifierWinners"),
+                BracketSide::QualifierLosers => Some("tournaments.bracket.qualifierLosers"),
                 _ => None,
             };
             let key = format!("{group}:{index}");

@@ -160,7 +160,8 @@ pub(super) fn render(
         let elimination_matches: Vec<_> = own
             .matches
             .iter()
-            .filter(|entry| entry.bracket != BracketSide::Swiss)
+            // Deciders are listed under their own Swiss tab, not drawn as a tree.
+            .filter(|entry| !matches!(entry.bracket, BracketSide::Swiss | BracketSide::Decider))
             .cloned()
             .collect();
         body = body

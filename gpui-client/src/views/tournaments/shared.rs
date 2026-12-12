@@ -48,6 +48,24 @@ pub fn hero_banner(description: &str, asset_base: &str) -> Option<String> {
         })
 }
 
+/// A qualifying bracket's round: "Qualifying bracket Round 2", as the web's
+/// `roundKeyLabel` and `roundName` write it.
+pub fn qualifier_round(side: faf_domain::state::BracketSide, round: i32) -> String {
+    let side = if side == faf_domain::state::BracketSide::QualifierLosers {
+        "tournaments.bracket.qualifierLosers"
+    } else {
+        "tournaments.bracket.qualifierWinners"
+    };
+    format!(
+        "{} {}",
+        crate::i18n::t(side),
+        crate::i18n::t_args(
+            "tournaments.bracket.round",
+            &[("round", &round.to_string())]
+        )
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

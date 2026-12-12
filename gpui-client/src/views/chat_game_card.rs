@@ -363,8 +363,8 @@ pub(super) fn ordered_ratings(profile: &PlayerProfile) -> Vec<PlayerLobbyRating>
         ratings.push(PlayerLobbyRating {
             leaderboard: GLOBAL_LEADERBOARD.to_owned(),
             rating: profile.global_rating,
-            mean: 0,
-            deviation: 0,
+            mean: 0.0,
+            deviation: 0.0,
             games_played: 0,
         });
     }
@@ -1341,8 +1341,8 @@ mod tests {
             ratings: vec![PlayerLobbyRating {
                 leaderboard: "global".to_owned(),
                 rating,
-                mean: rating + 600,
-                deviation: 200,
+                mean: f64::from(rating) + 600.0,
+                deviation: 200.0,
                 games_played: 10,
             }],
             country: country.to_owned(),
@@ -1435,8 +1435,8 @@ mod tests {
         laddered.ratings.push(PlayerLobbyRating {
             leaderboard: "ladder_1v1".to_owned(),
             rating: 466,
-            mean: 662,
-            deviation: 65,
+            mean: 662.0,
+            deviation: 65.0,
             games_played: 416,
         });
         let mut ladder_profiles = HashMap::new();
@@ -1496,22 +1496,22 @@ mod tests {
                 PlayerLobbyRating {
                     leaderboard: "tmm_2v2".into(),
                     rating: 980,
-                    mean: 1580,
-                    deviation: 200,
+                    mean: 1580.0,
+                    deviation: 200.0,
                     games_played: 20,
                 },
                 PlayerLobbyRating {
                     leaderboard: "global".into(),
                     rating: 1200,
-                    mean: 1800,
-                    deviation: 200,
+                    mean: 1800.0,
+                    deviation: 200.0,
                     games_played: 374,
                 },
                 PlayerLobbyRating {
                     leaderboard: "ladder_1v1".into(),
                     rating: 1050,
-                    mean: 1650,
-                    deviation: 200,
+                    mean: 1650.0,
+                    deviation: 200.0,
                     games_played: 0,
                 },
             ],
