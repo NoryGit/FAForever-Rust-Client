@@ -48,10 +48,12 @@ pub fn date(value: &str) -> String {
     crate::datetime::date_of(value, value)
 }
 
-/// The local day and time of an RFC 3339 instant (`16.09.2026 18:05`), or
-/// the value itself when it does not parse.
+/// The local day and time of an RFC 3339 instant in the web's `formatDateTime`
+/// style (`Sep 16, 2026, 6:05 PM`), or the value itself when it does not
+/// parse.
 pub fn date_time(value: &str) -> String {
-    crate::datetime::short_date_time_of(value, value)
+    crate::datetime::parse_instant(value)
+        .map_or_else(|| value.to_owned(), crate::datetime::date_time)
 }
 
 /// A leaderboard's display name: "Global", "1v1", "1v1 League",

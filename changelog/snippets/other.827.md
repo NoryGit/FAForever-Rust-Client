@@ -1,1 +1,2 @@
 - No visible changes: CI now builds, tests and checks the dependencies of the native client.
+- No visible changes: views in the native beta share their error wording, link checks, tab keys and hidden-tab update code.

@@ -214,17 +214,50 @@ pub fn short_date_time_on(seconds: i64, use_24_hour: bool) -> String {
 /// The time of day with seconds on a given clock: `18:05:09`, `6:05:09 PM`.
 pub fn clock_with_seconds(seconds: i64, use_24_hour: bool) -> String {
     let at = local(seconds);
-    let short = time_in(&at, language(), use_24_hour);
+    with_seconds(time_in(&at, language(), use_24_hour), at.second)
+}
+
+/// `short` (`18:05`, `6:05 PM`) with the seconds after the minutes.
+fn with_seconds(short: String, second: u32) -> String {
     // The minutes are the first two digits after the first colon.
     match short.find(':') {
         Some(colon) => format!(
             "{}:{:02}{}",
             &short[..colon + 3],
-            at.second,
+            second,
             &short[colon + 3..]
         ),
         None => short,
     }
+}
+
+/// The numeric date and the time with seconds, as the web's
+/// `Date.toLocaleString`: `9/16/2026, 6:05:09 PM`, `16.9.2026, 18:05:09`.
+/// An RFC 3339 instant, or `fallback` when it does not parse.
+pub fn numeric_date_time_of(value: &str, fallback: &str) -> String {
+    parse_instant(value).map_or_else(
+        || fallback.to_owned(),
+        |seconds| {
+            numeric_date_time_in(
+                &local(seconds),
+                language(),
+                system_pattern(),
+                uses_24_hour(),
+            )
+        },
+    )
+}
+
+fn numeric_date_time_in(
+    at: &LocalTime,
+    language: &str,
+    pattern: Option<&[Token]>,
+    use_24_hour: bool,
+) -> String {
+    let time = with_seconds(time_in(at, language, use_24_hour), at.second);
+    // French separates the two with a space, the other languages with a comma.
+    let separator = if language == "fr" { " " } else { ", " };
+    format!("{}{separator}{time}", numeric_date(at, language, pattern))
 }
 
 /// [`short_date_time`] of an RFC 3339 instant, or `fallback`.
@@ -1099,6 +1132,27 @@ mod tests {
 
     fn at(value: &str) -> LocalTime {
         LocalTime::at(parse_instant(value).unwrap(), 0)
+    }
+
+    #[test]
+    fn numeric_date_times_match_the_web_locale_string() {
+        let evening = at("2026-09-16T18:05:09Z");
+        assert_eq!(
+            numeric_date_time_in(&evening, "en", None, false),
+            "9/16/2026, 6:05:09 PM"
+        );
+        assert_eq!(
+            numeric_date_time_in(&evening, "de", None, true),
+            "16.9.2026, 18:05:09"
+        );
+        assert_eq!(
+            numeric_date_time_in(&evening, "fr", None, true),
+            "16/09/2026 18:05:09"
+        );
+        assert_eq!(
+            numeric_date_time_in(&evening, "es", None, false),
+            "16/9/2026, 6:05:09 p. m."
+        );
     }
 
     #[test]

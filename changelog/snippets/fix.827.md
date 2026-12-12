@@ -3,3 +3,4 @@
 - Error messages in the native beta read the same in every window and show only a file's name, not its whole path.
 - With Settings, Appearance, "Interface density" on Compact, the native beta keeps buttons and fields at their full height.
 - In the native beta, the filters in Replay Insights show their label beside the field and a filter icon, as in the standard client.
+- In the native beta, Leaderboard update times and player card dates are written as in the standard client.

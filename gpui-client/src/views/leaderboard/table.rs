@@ -258,7 +258,10 @@ fn cell_text(
         (Column::Field(Field::Mean | Field::Deviation), Value::Number(number)) => {
             format::decimal(number)
         }
-        (Column::Field(Field::Updated), Value::Text(text)) => format::date_time(text),
+        // The web writes this column with `Date.toLocaleString`.
+        (Column::Field(Field::Updated), Value::Text(text)) => {
+            crate::datetime::numeric_date_time_of(text, text)
+        }
         (_, Value::Number(number)) => format!("{}", number.round() as i64),
         (_, Value::Text(text)) => text.to_string(),
     }
