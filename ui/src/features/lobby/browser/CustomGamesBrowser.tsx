@@ -48,7 +48,12 @@ export function CustomGamesBrowser({
   empty,
 }: Props) {
   useLocale();
-  const [now, setNow] = useState(() => Date.now());
+  // The clock the tiles' ages are read against: once a minute, and again
+  // whenever the list changes, so a lobby that has just opened is never
+  // measured against a clock that stopped while the window slept (#822).
+  const [clock, setClock] = useState(() => ({ games, now: Date.now() }));
+  if (clock.games !== games) setClock({ games, now: Date.now() });
+  const now = clock.now;
   const [previewSnapshot, setInternalPreviewGame] = useState<Game | null>(null);
   // Followed through the list while open, so a map the host changes shows
   // (#384); the snapshot only stands in once the game has left the list.
@@ -72,7 +77,7 @@ export function CustomGamesBrowser({
   const foeLogins = useAppStore((state) => state.state.social.foes);
   const foeSet = useMemo(() => friendKeys(foeLogins), [foeLogins]);
 
-  useForegroundInterval(() => setNow(Date.now()), 60_000, true);
+  useForegroundInterval(() => setClock((current) => ({ ...current, now: Date.now() })), 60_000, true);
 
   useOverlayLayer(contextMenu !== null, () => {
     setContextMenu(null);

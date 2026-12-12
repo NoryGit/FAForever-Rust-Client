@@ -40,6 +40,10 @@ export function columnLabel(
 ): string {
   if (bracket === "grandFinal") return t("tournaments.bracket.colGrandFinal");
   if (bracket === "thirdPlace") return t("tournaments.bracket.colThirdPlace");
+  // A qualifying bracket ends where the playoffs begin, not in a final.
+  if (bracket === "qualifierWinners" || bracket === "qualifierLosers") {
+    return t("tournaments.bracket.round", { round });
+  }
   if (bracket === "losers") {
     return round === deepest
       ? t("tournaments.bracket.colLbFinal")

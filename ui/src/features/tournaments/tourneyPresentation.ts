@@ -54,6 +54,9 @@ export const BRACKET_LABELS: Record<BracketSide, MessageKey> = {
   thirdPlace: "tournaments.bracket.thirdPlace",
   swiss: "tournaments.bracket.swiss",
   freeForAll: "tournaments.bracket.freeForAll",
+  decider: "tournaments.bracket.decider",
+  qualifierWinners: "tournaments.bracket.qualifierWinners",
+  qualifierLosers: "tournaments.bracket.qualifierLosers",
 };
 
 /**

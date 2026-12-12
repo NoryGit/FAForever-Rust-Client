@@ -159,9 +159,9 @@ pub struct TourneyDraft {
     pub veto: VetoConfig,
     /// The lower bound the organiser wants, or 0. Display only.
     pub min_teams: i32,
-    /// Whether the draft snakes back on every other pass. Only read for a
-    /// captains draft, and sent only then.
-    pub draft_snakes: bool,
+    /// The order captains pick in. Only read for a captains draft, and sent
+    /// only then.
+    pub draft_order: DraftOrder,
     /// Create it as a proposal to the TD team rather than to host it (#569).
     /// Only read on creation; a proposal is always created as community.
     pub proposal: bool,
@@ -305,8 +305,43 @@ pub struct FormatDraft {
     pub team_size: i32,
     pub formation: Formation,
     pub bracket_kind: BracketKind,
-    /// Whether the draft order snakes back on every other pass.
-    pub draft_snakes: bool,
+    /// The order captains pick in.
+    pub draft_order: DraftOrder,
+}
+
+/// The order a captains draft's captains pick in: the service's `draftOrder`.
+///
+/// Three since the website added "snake last" (#820). A yes/no "snakes" read
+/// that one as linear, showed it so, and wrote `linear` back over it when an
+/// organiser saved the format from the client.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum DraftOrder {
+    /// The bottom seed first, on every pass.
+    #[default]
+    Linear,
+    /// Captain 1 first: 1 to N, then N to 1.
+    Snake,
+    /// The last captain first: N to 1, then 1 to N.
+    SnakeLast,
+}
+
+impl DraftOrder {
+    pub fn from_wire(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "snake" => Self::Snake,
+            "snakelast" => Self::SnakeLast,
+            _ => Self::Linear,
+        }
+    }
+
+    pub fn as_wire(self) -> &'static str {
+        match self {
+            Self::Linear => "linear",
+            Self::Snake => "snake",
+            Self::SnakeLast => "snakelast",
+        }
+    }
 }
 
 impl FormatDraft {
@@ -329,7 +364,7 @@ impl FormatDraft {
             team_size: event.team_size,
             formation: event.formation,
             bracket_kind: event.bracket_kind,
-            draft_snakes: event.draft_snakes,
+            draft_order: event.draft_order,
         }
     }
 
@@ -343,7 +378,7 @@ impl FormatDraft {
         self.competition != event.competition
             || self.team_size != event.team_size
             || self.formation != event.formation
-            || self.draft_snakes != event.draft_snakes
+            || self.draft_order != event.draft_order
     }
 }
 

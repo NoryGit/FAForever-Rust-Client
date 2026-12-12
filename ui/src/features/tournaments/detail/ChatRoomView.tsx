@@ -39,6 +39,7 @@ import {
   mentionCandidates,
   mentionQuery,
   postMessage,
+  postSender,
   quotedPosts,
   roomUsers,
   type MentionQuery,
@@ -176,7 +177,9 @@ export function ChatRoomView(props: ChatRoomViewProps) {
   // A name opens the FAF player card: there is no private conversation to
   // open from a tournament room, and the card is what an organiser wants.
   const openCard = useCallback((nickname: string) => {
-    const author = posts.find((post) => post.author.toLowerCase() === nickname.toLowerCase());
+    const author = posts.find((post) => postSender(post).toLowerCase() === nickname.toLowerCase());
+    // A Discord name has no FAF card behind it.
+    if (author?.fromDiscord === true) return;
     void openPlayerCard(author?.fafId ?? null, nickname);
   }, [posts]);
 

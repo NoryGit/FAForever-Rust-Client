@@ -38,6 +38,13 @@ export function poolForRoundOf(event: Tourney, bracket: BracketSide, round: numb
     const semis = bound(event, roundKeyOf("winners", round - 1));
     if (semis !== null) return { pool: semis, source: "semis" };
   }
+  // Deciders without a pool of their own play the last Swiss round's, as the
+  // website does (its `swissLastRoundKey`).
+  if (bracket === "decider") {
+    const lastSwiss = Math.max(0, ...event.matches.filter((entry) => entry.bracket === "swiss").map((entry) => entry.round));
+    const last = lastSwiss > 0 ? bound(event, roundKeyOf("swiss", lastSwiss)) : null;
+    if (last !== null) return { pool: last, source: "round" };
+  }
   const first = event.mapPools[0];
   return first === undefined ? null : { pool: first, source: "default" };
 }

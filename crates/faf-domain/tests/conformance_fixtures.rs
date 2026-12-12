@@ -800,6 +800,7 @@ fn tourney_team(id: &str, players: &[&str]) -> TourneyTeam {
         captain_renamed: false,
         join_requests: Vec::new(),
         invites: Vec::new(),
+        withdrawn_after: None,
     }
 }
 
@@ -2727,6 +2728,7 @@ fn draft_case(
                 team_id: team_id.into(),
                 at_index,
             }),
+            auction: false,
         }),
         viewer: TourneyViewer {
             logged_in: true,
@@ -6444,6 +6446,7 @@ fn cases() -> Vec<Case> {
                         system: false,
                         reply_to: None,
                         everyone: false,
+                        from_discord: false,
                     }],
                 }
                 .into(),
@@ -6470,6 +6473,7 @@ fn cases() -> Vec<Case> {
                         system: false,
                         reply_to: None,
                         everyone: false,
+                        from_discord: false,
                     }],
                 }
                 .into(),

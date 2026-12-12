@@ -10,6 +10,7 @@ import type { BracketSide, MapPool, Tourney, TourneyAdmin, MapSummary } from "..
 import { useTranslation } from "../../../i18n/useTranslation";
 import { roundKeyOf } from "../../../shared/rules/tourneyRules";
 import { stopAtRemaining } from "../overviewPresentation";
+import { BRACKET_LABELS } from "../tourneyPresentation";
 import { PoolPanel } from "./RoundPool";
 import { poolForRoundOf } from "./poolPresentation";
 import type { BracketPreview, PreviewCard, PreviewColumn } from "./bracketPresentation";
@@ -64,6 +65,10 @@ function roundName(bracket: BracketSide, round: number, t: ReturnType<typeof use
   if (bracket === "grandFinal") return t("tournaments.bracket.grandFinal");
   if (bracket === "thirdPlace") return t("tournaments.bracket.thirdPlace");
   if (bracket === "losers") return t("tournaments.bracket.colLbRound", { round });
+  if (bracket === "decider") return t("tournaments.bracket.decider");
+  if (bracket === "qualifierWinners" || bracket === "qualifierLosers") {
+    return `${t(BRACKET_LABELS[bracket])} ${t("tournaments.bracket.round", { round })}`;
+  }
   return t("tournaments.bracket.round", { round });
 }
 

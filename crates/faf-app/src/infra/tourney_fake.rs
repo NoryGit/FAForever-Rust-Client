@@ -483,6 +483,7 @@ impl TourneyEntryPort for FakeTourney {
                 captain_renamed: false,
                 join_requests: Vec::new(),
                 invites: Vec::new(),
+                withdrawn_after: None,
             });
             join(&mut held.event, &me, &team_id);
             Ok(())
@@ -1647,6 +1648,7 @@ impl TourneyChatPort for FakeTourney {
                     system: false,
                     reply_to: None,
                     everyone: false,
+                    from_discord: false,
                 });
             Ok(())
         })
@@ -1720,7 +1722,7 @@ impl TourneyOrganiserPort for FakeTourney {
         event.signup_mode = draft.signup_mode;
         event.rating_kind = draft.rating_kind;
         event.max_teams = draft.max_teams.max(0);
-        event.draft_snakes = draft.draft_snakes;
+        event.draft_order = draft.draft_order;
         event.veto = draft.veto.clone();
         event.veto_enabled = draft.veto.enabled;
         event.plan = draft.plan;
@@ -2107,7 +2109,7 @@ impl TourneyOrganiserPort for FakeTourney {
                 } else {
                     format.formation
                 };
-                held.event.draft_snakes = format.draft_snakes;
+                held.event.draft_order = format.draft_order;
             }
             held.event.bracket_kind = format.bracket_kind;
             Ok(())
@@ -2481,6 +2483,7 @@ fn form_teams(event: &mut Tourney) {
             captain_renamed: false,
             join_requests: Vec::new(),
             invites: Vec::new(),
+            withdrawn_after: None,
         })
         .collect();
     let owners: Vec<(String, String)> = event
@@ -2599,6 +2602,7 @@ fn team(id: &str, seed: i32, player_id: &str) -> TourneyTeam {
         captain_renamed: false,
         join_requests: Vec::new(),
         invites: Vec::new(),
+        withdrawn_after: None,
     }
 }
 
@@ -2678,6 +2682,7 @@ fn build_draft(event: &mut Tourney, captains: &[String]) {
             captain_renamed: false,
             join_requests: Vec::new(),
             invites: Vec::new(),
+            withdrawn_after: None,
         })
         .collect();
     for team in &event.teams {
@@ -2696,7 +2701,12 @@ fn build_draft(event: &mut Tourney, captains: &[String]) {
     let mut order = Vec::new();
     for round in 0..event.team_size.max(1) - 1 {
         for position in 0..count {
-            let at = if event.draft_snakes && round % 2 == 1 {
+            let reversed = match event.draft_order {
+                faf_domain::state::DraftOrder::Snake => round % 2 == 1,
+                faf_domain::state::DraftOrder::SnakeLast => round % 2 == 0,
+                faf_domain::state::DraftOrder::Linear => false,
+            };
+            let at = if reversed {
                 count - 1 - position
             } else {
                 position
@@ -2708,6 +2718,7 @@ fn build_draft(event: &mut Tourney, captains: &[String]) {
         order,
         current: 0,
         last_pick: None,
+        auction: false,
     });
     event.pending_captains.clear();
 }
@@ -3004,6 +3015,7 @@ fn running_event() -> FakeEvent {
             system: false,
             reply_to: None,
             everyone: false,
+            from_discord: false,
         }],
     );
 

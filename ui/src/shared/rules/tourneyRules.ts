@@ -1028,7 +1028,7 @@ export function isStructural(format: FormatDraft, event: Tourney): boolean {
     format.competition !== event.competition ||
     format.teamSize !== event.teamSize ||
     format.formation !== event.formation ||
-    format.draftSnakes !== event.draftSnakes
+    format.draftOrder !== event.draftOrder
   );
 }
 
@@ -1112,6 +1112,9 @@ const BRACKET_WIRE: Record<BracketSide, string> = {
   thirdPlace: "3p",
   swiss: "sw",
   freeForAll: "ffa",
+  decider: "dc",
+  qualifierWinners: "qw",
+  qualifierLosers: "ql",
 };
 
 /**

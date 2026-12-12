@@ -98,6 +98,11 @@ export function groupIntoSides(matches: TourneyMatch[]): Side[] {
     thirdPlace: 3,
     swiss: 0,
     freeForAll: 0,
+    // Never drawn as a tree: `SwissRounds` lists them under their own tab.
+    decider: 4,
+    // Played before the playoffs, so read above them.
+    qualifierWinners: -2,
+    qualifierLosers: -1,
   };
   for (const entry of ordered) {
     let side = sides.find((held) => held.bracket === entry.bracket);
@@ -391,7 +396,9 @@ export const BracketView = memo(function BracketView({
   const drawn = (
     swissStage
       ? playoffs.length > 0
-        ? (dividedPlayoffs ? swissEvent.matches : event.matches).filter((entry) => entry.bracket !== "swiss")
+        ? (dividedPlayoffs ? swissEvent.matches : event.matches).filter(
+            (entry) => entry.bracket !== "swiss" && entry.bracket !== "decider",
+          )
         : []
       : event.matches
   ).filter((entry) => entry.bracket !== "thirdPlace");

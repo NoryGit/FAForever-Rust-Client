@@ -55,7 +55,8 @@ impl MatchStatus {
 /// Which part of the event a match belongs to.
 ///
 /// An explicit field here, where Challonge used the sign of the round number.
-/// The server writes `wb` / `lb` / `gf` / `3p` / `sw` / `ffa`.
+/// The server writes `wb` / `lb` / `gf` / `3p` / `sw` / `ffa`, and `dc` / `qw` /
+/// `ql` since its deciders and qualifying brackets (#820).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum BracketSide {
@@ -73,6 +74,12 @@ pub enum BracketSide {
     Swiss,
     /// A free-for-all round: many entrants, no two sides.
     FreeForAll,
+    /// A decider for a place in the final after a Swiss, between teams level on record.
+    Decider,
+    /// The winners side of a qualifying bracket, played until the playoffs' field is left.
+    QualifierWinners,
+    /// The losers side of a qualifying bracket.
+    QualifierLosers,
 }
 
 impl BracketSide {
@@ -83,6 +90,9 @@ impl BracketSide {
             "3p" => Self::ThirdPlace,
             "sw" | "swiss" => Self::Swiss,
             "ffa" => Self::FreeForAll,
+            "dc" => Self::Decider,
+            "qw" => Self::QualifierWinners,
+            "ql" => Self::QualifierLosers,
             _ => Self::Winners,
         }
     }
@@ -97,6 +107,9 @@ impl BracketSide {
             Self::ThirdPlace => "3p",
             Self::Swiss => "sw",
             Self::FreeForAll => "ffa",
+            Self::Decider => "dc",
+            Self::QualifierWinners => "qw",
+            Self::QualifierLosers => "ql",
         }
     }
 }

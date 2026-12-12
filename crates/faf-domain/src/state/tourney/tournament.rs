@@ -143,6 +143,9 @@ pub struct Tourney {
     /// resends it, so an event whose mode the client could not see would be
     /// reopened to everyone the first time somebody corrected its name.
     pub signup_mode: SignupMode,
+    /// Whether nobody signs up without a Discord username on their account
+    /// (#820). The service refuses such a signup, so the client asks first.
+    pub require_discord: bool,
     pub veto_enabled: bool,
     pub rating: RatingGate,
     /// Which FAF rating the event seeds and gates on, or [`RatingKind::None`].
@@ -181,9 +184,8 @@ pub struct Tourney {
     /// The entrants an organiser marked as captains before starting a draft.
     /// They become the captains of the teams the service creates.
     pub pending_captains: Vec<String>,
-    /// Whether the draft order snakes back on every other pass, rather than
-    /// running the same way each time.
-    pub draft_snakes: bool,
+    /// The order the captains pick in.
+    pub draft_order: DraftOrder,
     /// Whether this event's results came from somewhere else.
     ///
     /// An imported bracket carries its source's own final placings and often
@@ -863,6 +865,11 @@ impl Tourney {
         match exit.bracket {
             BracketSide::GrandFinal => 1_000_000,
             BracketSide::Losers => 1_000 + i64::from(exit.round),
+            // Out before the playoffs began: behind everyone who reached them,
+            // whose shallowest exit is the winners side's round 1 at 10.
+            BracketSide::QualifierWinners | BracketSide::QualifierLosers => {
+                i64::from(exit.round).clamp(0, 9)
+            }
             BracketSide::ThirdPlace => {
                 let semis = i64::from(exit.round - 1) * 10;
                 semis + if self.won_third_place(&team.id) { 6 } else { 5 }
