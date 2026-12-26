@@ -477,12 +477,6 @@ impl MapsView {
     }
 
     fn generator_notice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.generator.is_busy() {
-            let text = generator::format_progress(&self.generator)?;
-            let cancel = vault::button("maps-generator-cancel", "maps.generate.cancel")
-                .on_click(cx.listener(|view, _, _, cx| view.send(MapGeneratorCommand::Cancel, cx)));
-            return Some(notice(text, false, Some(cancel), cx));
-        }
         if let GeneratorStatus::Failed { reason } = &self.generator {
             if self.dismissed_generator_failure {
                 return None;

@@ -43,7 +43,7 @@ use presentation::{
 };
 
 pub(in crate::views) use commands::{command_of_current_run, note_status_change, start_run};
-pub(in crate::views) use progress::{failure_notice, format_progress};
+pub(in crate::views) use progress::failure_notice;
 
 /// Callback invoked when the user clicks "Use map" on a generated result.
 pub(in crate::views) type OnGenerated = Rc<dyn Fn(Vec<String>, &mut Window, &mut App)>;

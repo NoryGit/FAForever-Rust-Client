@@ -1,7 +1,7 @@
 // Replays workspace: backend state selects data; each tab owns its presentation state.
 import { useEffect } from "react";
 import { SectionTabs, sectionPanelProps } from "../../design-system/SectionTabs";
-import type { ReplaysSection, ReplayStatus } from "../../ipc/bindings";
+import type { ReplaysSection } from "../../ipc/bindings";
 import { ipc } from "../../ipc/client";
 import { useAppStore } from "../../store/store";
 import { LiveReplayView } from "./live/LiveReplayView";
@@ -9,32 +9,10 @@ import { LocalReplayView } from "./local/LocalReplayView";
 import { OnlineReplayView } from "./online/OnlineReplayView";
 import { subscribeReplaySearch } from "../../shared/replaySearchIntent";
 import "./replays.css";
-import { t, type MessageKey } from "../../i18n";
+import { type MessageKey } from "../../i18n";
 import { useTranslation } from "../../i18n/useTranslation";
 
 type SubView = ReplaysSection;
-
-/**
- * The line above the tabs, for progress only.
- *
- * A failure used to be shown here too, as a strip of text at the very top of
- * the workspace. It was reported as being in the wrong place and it was: the
- * reader had just double-clicked a game halfway down the page and was looking
- * there, the strip pushed the whole tab down when it appeared, and the next
- * successful action wiped it with no way back to what it had said. The service
- * raises a notification instead, where the rest of this client's operational
- * messages already collect and where they stay until they are read.
- */
-function statusNote(status: ReplayStatus): string | null {
-  switch (status.type) {
-    case "connecting":
-      return t("replays.status.connecting");
-    case "idle":
-    case "playing":
-    case "failed":
-      return null;
-  }
-}
 
 const SUB_VIEWS: Record<
   SubView,
@@ -82,7 +60,6 @@ export function ReplaysView() {
     ipc.send({ kind: "Coop", command: { type: "loadCatalog" } });
   }, [offline]);
 
-  const note = statusNote(status);
   const busy = status.type === "connecting";
   const sources: SubView[] = offline ? ["local"] : (Object.keys(SUB_VIEWS) as SubView[]);
   const activeSource = sources.includes(subView) ? subView : sources[0];
@@ -90,7 +67,8 @@ export function ReplaysView() {
 
   return (
     <div className="replays-workspace">
-      {note && <div className="vault-note muted">{note}</div>}
+      {/* Launch progress lives in ReplayStartDialog and the bottom status bar
+          rather than in a transient strip that pushes the workspace down. */}
       {status.type === "playing" && lastWarning && (
         <p className="replay-warning">
           {translate("replays.status.launchedWarning", { warning: lastWarning })}

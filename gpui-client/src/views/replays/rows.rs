@@ -1521,31 +1521,10 @@ impl ReplaysView {
                 )
             });
         let mut lines = Vec::new();
-        if matches!(playback, ReplayStatus::Connecting { .. }) {
-            lines.push(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(colors.space(2))
-                    .child(crate::i18n::label("replays.status.connecting"))
-                    .child(
-                        vault::button("replays-cancel-start", "replays.starting.cancel").on_click(
-                            cx.listener(|this, _, _, cx| this.send(ReplayCommand::CancelWatch, cx)),
-                        ),
-                    )
-                    .into_any_element(),
-            );
-        }
-        if let ReplayStatus::Failed { reason } = playback {
-            lines.push(
-                div()
-                    .text_color(colors.error)
-                    .child(crate::i18n::label("replays.starting.failedTitle"))
-                    .child(format!(" · {reason}"))
-                    .into_any_element(),
-            );
-        } else if let Some(warning) =
-            warning.filter(|_| matches!(playback, ReplayStatus::Playing { .. }))
+        // Starting progress and Cancel live in `ReplayStartDialog` and the
+        // bottom status bar, and launch failures raise notifications rather
+        // than inserting a strip that shifts the replay list down and back up.
+        if let Some(warning) = warning.filter(|_| matches!(playback, ReplayStatus::Playing { .. }))
         {
             let key = "replays.status.launchedWarning";
             let message = t_args(key, &[("warning", &warning)]);

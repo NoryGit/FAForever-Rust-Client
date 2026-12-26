@@ -324,7 +324,12 @@ fn activities(state: &AppState) -> Vec<Activity> {
             Some(MapGeneratorCommand::Cancel.into()),
         );
     }
-    let searches: [(bool, &'static str, &str); 11] = [
+    let searches: [(bool, &'static str, &str); 12] = [
+        (
+            matches!(state.coop.catalog_status, CoopStatus::Loading),
+            "coop-missions",
+            "lobby.coop.loadingMissions",
+        ),
         (
             matches!(state.maps.browse_status, MapListStatus::Loading),
             "map-search",
@@ -416,7 +421,7 @@ fn task(state: &AppState) -> Task {
                 None,
             )
         }
-        JoinState::Failed { reason, .. } => {
+        JoinState::Failed { reason, .. } | JoinState::LaunchFailed { reason } => {
             let plain = crate::views::leaderboard::format::plain_error(reason);
             return Task::Join(
                 t_args("status.join.failed", &[("reason", &plain)]),
@@ -645,6 +650,9 @@ impl StatusBar {
                     label(format!("{} {detail}", t("status.matchSetup.label")))
                         .id("status-match-setup-label")
                         .text_color(colors.text)
+                        .cursor_pointer()
+                        .hover(|style| style.underline())
+                        .on_click(|_, _, cx| crate::views::play::join_progress::show_dialog(cx))
                         .tooltip({
                             let tip = t_args("status.matchSetup.title", &[("detail", detail)]);
                             move |window, cx| Tooltip::new(tip.clone()).build(window, cx)
@@ -1016,7 +1024,7 @@ impl Render for StatusBar {
         // Tells the two clients apart in screenshots and bug reports. Only shown:
         // as part of the version itself, `-gpui` would rank below the release
         // and the update check would offer that release forever.
-        let version = format!("v{version} GPUI");
+        let version = format!("v{version} \u{00b7} GPUI");
         div()
             .id("status-bar")
             .role(Role::ContentInfo)

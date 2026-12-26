@@ -602,7 +602,6 @@ impl PlayView {
             .flex_col()
             .gap(px(12.))
             .child(self.toolbar(stacked, cx))
-            .children(self.join_status(cx))
             .child(crate::scrollbars::panel(
                 div()
                     .id("game-browser-split")
@@ -787,6 +786,13 @@ impl PlayView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let colors = tokens(cx).clone();
+        let failure = match &self.join {
+            JoinState::Failed { reason, .. } | JoinState::LaunchFailed { reason } => Some(t_args(
+                "lobby.details.joinFailed",
+                &[("reason", &crate::errors::plain_error(reason))],
+            )),
+            _ => None,
+        };
         div()
             .id("game-detail-panel")
             .flex_none()
@@ -810,12 +816,33 @@ impl PlayView {
                         .gap(px(20.))
                         .text_size(crate::text_scale::body())
                         .text_color(colors.muted)
-                        .child(crate::theme::icon("play").size(px(24.)))
-                        .child(
-                            div()
-                                .px(colors.space(3))
-                                .text_center()
-                                .child(crate::i18n::label("lobby.details.selectGame")),
+                        .when_else(
+                            failure.is_some(),
+                            |panel| {
+                                panel.child(
+                                    div()
+                                        .id("native-join-status")
+                                        .role(Role::Alert)
+                                        .mx(colors.space(3))
+                                        .px(colors.space(3))
+                                        .py(colors.space(2))
+                                        .rounded(colors.radius("md"))
+                                        .border_1()
+                                        .border_color(colors.error.opacity(0.4))
+                                        .bg(colors.surface_raised)
+                                        .text_color(colors.error)
+                                        .text_center()
+                                        .child(failure.unwrap_or_default()),
+                                )
+                            },
+                            |panel| {
+                                panel.child(crate::theme::icon("play").size(px(24.))).child(
+                                    div()
+                                        .px(colors.space(3))
+                                        .text_center()
+                                        .child(crate::i18n::label("lobby.details.selectGame")),
+                                )
+                            },
                         )
                 },
                 |panel| {

@@ -398,71 +398,6 @@ impl PlayView {
                         }))))
         });
     }
-
-    pub(super) fn join_status(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let (message, alert, action) = match &self.join {
-            JoinState::Idle => return None,
-            JoinState::Joining { .. } => (
-                t("lobby.details.joining"),
-                false,
-                Some("lobby.joinProgress.cancel"),
-            ),
-            JoinState::NeedsModReplacement { .. } => (t("lobby.details.joining"), false, None),
-            JoinState::Launched { launch } => (
-                t_args("status.join.launched", &[("name", &launch.name)]),
-                false,
-                Some("lobby.joinProgress.cancelStarting"),
-            ),
-            JoinState::InGame => (t("lobby.details.inGame"), false, None),
-            JoinState::Preparing {
-                phase, progress, ..
-            } => (
-                phase_progress(*phase, *progress),
-                false,
-                Some("lobby.joinProgress.title"),
-            ),
-            JoinState::Failed { reason, .. } | JoinState::LaunchFailed { reason } => (
-                t_args(
-                    "status.join.failed",
-                    &[("reason", &crate::errors::plain_error(reason))],
-                ),
-                true,
-                None,
-            ),
-        };
-        let colors = tokens(cx).clone();
-        Some(
-            div()
-                .flex()
-                .items_center()
-                .gap(colors.space(2))
-                .p(colors.space(2))
-                .border_1()
-                .border_color(colors.border)
-                .rounded(colors.radius("md"))
-                .bg(colors.surface)
-                .child(
-                    div()
-                        .id("native-join-status")
-                        .role(if alert { Role::Alert } else { Role::Status })
-                        .aria_label(message.clone())
-                        .flex_1()
-                        .text_color(if alert { colors.error } else { colors.muted })
-                        .child(message),
-                )
-                .when_some(action, |node, action| {
-                    node.child(button("join-status-action", action).on_click(cx.listener(
-                        move |this, _, _, cx| {
-                            if action == "lobby.joinProgress.title" {
-                                super::join_progress::show_dialog(cx);
-                            } else {
-                                this.send(LobbyCommand::CancelJoin, cx);
-                            }
-                        },
-                    )))
-                }),
-        )
-    }
 }
 
 struct DownloadPrompt {
@@ -609,15 +544,4 @@ impl Render for DownloadPrompt {
                     )),
             )
     }
-}
-
-fn phase_progress(phase: PreparationPhase, progress: Option<u8>) -> String {
-    let key = match phase {
-        PreparationPhase::Asking => "lobby.joinProgress.phase.asking",
-        PreparationPhase::Verifying => "lobby.joinProgress.phase.verifying",
-        PreparationPhase::Downloading => "lobby.joinProgress.phase.downloading",
-        PreparationPhase::Map => "lobby.joinProgress.phase.map",
-    };
-    let text = t(key);
-    progress.map_or(text.clone(), |pct| format!("{text} · {pct}%"))
 }

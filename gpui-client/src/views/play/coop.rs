@@ -1499,19 +1499,8 @@ impl Render for CoopView {
                 )
                 .into_any_element(),
             ),
-            CoopStatus::Loading => Some(
-                div()
-                    .text_color(colors.muted)
-                    .child(crate::i18n::label("lobby.coop.loadingMissions"))
-                    .into_any_element(),
-            ),
             _ => None,
         };
-
-        let join_banner = self
-            .play
-            .upgrade()
-            .and_then(|play| play.update(cx, |play, cx| play.join_status(cx)));
 
         let games_pane = self.render_games_pane(selected_mission_id, &displayed_games, cx);
         let detail_pane = self.render_detail_pane(
@@ -1556,7 +1545,6 @@ impl Render for CoopView {
             .gap(colors.space(3))
             .children(catalog_banner)
             .child(self.toolbar(selected_mission_id, stacked, cx))
-            .children(join_banner)
             .child(content)
     }
 }

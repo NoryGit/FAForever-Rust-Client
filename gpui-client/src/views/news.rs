@@ -147,23 +147,29 @@ impl NewsView {
         if feed.posts.is_empty() {
             return notice("news-empty", t("news.empty"), None);
         }
-        div()
-            .flex()
-            .flex_col()
-            .when(feed.cached, |body| {
-                let seconds = feed
-                    .updated
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs();
-                let text = crate::i18n::t_args(
-                    "cache.stored",
-                    &[("date", &crate::datetime::short_date_time(seconds as i64))],
-                );
-                body.child(quiet_line("news-cached", text, &colors))
-            })
-            .child(page::page(feed, measures, &self.stories))
-            .into_any_element()
+        page::page(feed, measures, &self.stories)
+    }
+
+    fn cached_label(&self) -> Option<String> {
+        let feed = match &self.state {
+            State::Ready(feed)
+            | State::Loading {
+                previous: Some(feed),
+            } => feed,
+            _ => return None,
+        };
+        if !feed.cached || feed.posts.is_empty() {
+            return None;
+        }
+        let seconds = feed
+            .updated
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        Some(crate::i18n::t_args(
+            "cache.stored",
+            &[("date", &crate::datetime::short_date_time(seconds as i64))],
+        ))
     }
 }
 
@@ -178,6 +184,7 @@ impl Render for NewsView {
             - crate::shell::rail_width(window, cx))
         .max(200.);
         let measures = Measures::at(workspace);
+        let cached = self.cached_label();
         let reload = crate::controls::button("news-reload")
             .h(px(32.))
             .icon(icon("refresh").size(px(14.)))
@@ -186,17 +193,30 @@ impl Render for NewsView {
             .loading(loading)
             .disabled(loading)
             .on_click(cx.listener(|this, _, _, cx| this.load(cx)));
+        let extra = div()
+            .flex()
+            .items_center()
+            .gap(colors.space(2))
+            .when_some(cached, |row, text| {
+                row.child(
+                    div()
+                        .id("news-cached")
+                        .role(Role::Status)
+                        .aria_label(text.clone())
+                        .text_size(px(11.))
+                        .text_color(colors.muted)
+                        .child(text),
+                )
+            })
+            .child(reload)
+            .into_any_element();
         div()
             .id("news")
             .size_full()
             .flex()
             .flex_col()
             .overflow_hidden()
-            .child(toolbar(
-                NEWS_HUB_URL,
-                Some(reload.into_any_element()),
-                &colors,
-            ))
+            .child(toolbar(NEWS_HUB_URL, Some(extra), &colors))
             .child(
                 div()
                     .relative()

@@ -59,7 +59,7 @@ pub fn last_join_request_id() -> Option<i32> {
 }
 
 /// Unhide the shell's join progress dialog when a join is still active.
-pub(super) fn show_dialog(cx: &mut App) {
+pub(crate) fn show_dialog(cx: &mut App) {
     let weak = cx
         .try_global::<JoinProgressGlobal>()
         .map(|global| global.dialog.clone());
