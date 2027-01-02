@@ -75,6 +75,60 @@ fn sort_games(indices: &mut [usize], games: &[Game], sort: CustomGameSort, rever
     }
 }
 
+fn sort_is_descending(sort: CustomGameSort, reversed: bool) -> bool {
+    let natural_desc = matches!(
+        sort,
+        CustomGameSort::Players | CustomGameSort::Rating | CustomGameSort::Age
+    );
+    natural_desc ^ reversed
+}
+
+const MY_RATING_SPREAD: i32 = 500;
+
+fn game_has_open_slot(game: &Game) -> bool {
+    game.max_players <= 0 || playing_count(game) < game.max_players
+}
+
+fn game_matches_rating(game: &Game, own_profile: Option<&PlayerProfile>) -> bool {
+    let Some(rating) = own_profile.and_then(|profile| rating_for_game(profile, game)) else {
+        return true;
+    };
+    if game.average_rating != 0 && (game.average_rating - rating).abs() >= MY_RATING_SPREAD {
+        return false;
+    }
+    game.rating_min.is_none_or(|minimum| rating >= minimum)
+        && game.rating_max.is_none_or(|maximum| rating <= maximum)
+}
+
+fn available_featured_mods(games: &[Game], selected: Option<&str>) -> Vec<(String, String)> {
+    let mut mods: Vec<(String, String)> = Vec::new();
+    let mut push = |raw: &str| {
+        let trimmed = raw.trim();
+        if trimmed.is_empty()
+            || mods
+                .iter()
+                .any(|(existing, _)| existing.eq_ignore_ascii_case(trimmed))
+        {
+            return;
+        }
+        mods.push((trimmed.to_owned(), featured_mod(trimmed)));
+    };
+    for game in games {
+        push(&game.mod_name);
+    }
+    if let Some(selected) = selected {
+        push(selected);
+    }
+    mods.sort_by(|(raw_a, label_a), (raw_b, label_b)| {
+        let a_faf = raw_a.eq_ignore_ascii_case("faf");
+        let b_faf = raw_b.eq_ignore_ascii_case("faf");
+        b_faf
+            .cmp(&a_faf)
+            .then_with(|| label_a.to_lowercase().cmp(&label_b.to_lowercase()))
+    });
+    mods
+}
+
 pub(super) fn playing_count(game: &Game) -> i32 {
     if game.teams.is_empty() {
         return game.players;
@@ -99,6 +153,30 @@ type FilterToggle = (
 );
 
 impl PlayView {
+    fn has_friend(&self, game: &Game) -> bool {
+        !self.friends.is_empty()
+            && (self.friends.contains(&game.host.to_lowercase())
+                || game
+                    .teams
+                    .values()
+                    .flatten()
+                    .any(|p| self.friends.contains(&p.to_lowercase())))
+    }
+
+    fn has_active_filters(&self, cx: &App) -> bool {
+        let prefs = &self.preferences;
+        !self.search.read(cx).value().trim().is_empty()
+            || self.open_slots_only
+            || self.within_rating_only
+            || self.friends_only
+            || self.featured_mod.is_some()
+            || prefs.hide_private
+            || prefs.hide_modded
+            || prefs.hide_unranked
+            || prefs.hide_foes
+            || (prefs.apply_filters && !prefs.rules.is_empty())
+    }
+
     fn ranked(&self, game: &Game) -> bool {
         self.maps.find(&game.map).is_none_or(|map| map.ranked)
             && game
@@ -121,6 +199,21 @@ impl PlayView {
                     && ![&*game.title, &game.host, &game.map, *map, &game.mod_name]
                         .into_iter()
                         .any(|value| value.to_lowercase().contains(&query))
+                {
+                    return None;
+                }
+                if let Some(wanted_mod) = self.featured_mod.as_deref() {
+                    if !game.mod_name.eq_ignore_ascii_case(wanted_mod) {
+                        return None;
+                    }
+                }
+                if self.friends_only && !self.has_friend(game) {
+                    return None;
+                }
+                if self.open_slots_only && !game_has_open_slot(game) {
+                    return None;
+                }
+                if self.within_rating_only && !game_matches_rating(game, self.own_profile.as_ref())
                 {
                     return None;
                 }
@@ -178,6 +271,10 @@ impl PlayView {
         self.search
             .update(cx, |state, cx| state.set_value("", window, cx));
         self.save_search = None;
+        self.open_slots_only = false;
+        self.within_rating_only = false;
+        self.friends_only = false;
+        self.featured_mod = None;
         self.persist_search(cx);
         self.filter(cx);
         cx.notify();
@@ -207,98 +304,456 @@ impl PlayView {
         );
     }
 
+    fn toggle_sort_direction(&self, cx: &App) {
+        self.patch_browser(
+            CustomGameBrowserPreferencesPatch {
+                sort_reversed: Some(!self.preferences.sort_reversed),
+                ..Default::default()
+            },
+            cx,
+        );
+    }
+
     fn toolbar(&self, compact: bool, cx: &mut Context<Self>) -> impl IntoElement {
-        let gap = tokens(cx).space(2);
-        let surface = tokens(cx).surface;
+        let colors = tokens(cx).clone();
+        let gap = colors.space(2);
+        let surface = colors.surface;
+        let inner_radius = (colors.radius("md") - px(1.)).max(px(0.));
         let current_sort = self.preferences.sort;
-        let sort_menu = crate::controls::button("game-sort")
+        let descending = sort_is_descending(current_sort, self.preferences.sort_reversed);
+        let sort_dir_key = if descending {
+            "lobby.toolbar.sortDescending"
+        } else {
+            "lobby.toolbar.sortAscending"
+        };
+        let sort_group = div()
+            .id("game-sort-group")
+            .role(Role::Group)
+            .aria_label(crate::i18n::label("lobby.toolbar.sortAria"))
+            .flex()
+            .flex_none()
             .h(px(34.))
+            .overflow_hidden()
             .bg(surface)
-            .label(t(SORTS
-                .iter()
-                .find(|(sort, _)| *sort == current_sort)
-                .unwrap()
-                .1))
-            .widest(SORTS.iter().map(|(_, key)| t(key)))
+            .border_1()
+            .border_color(colors.border)
+            .rounded(colors.radius("md"))
+            .child(
+                crate::controls::button("game-sort")
+                    .ghost()
+                    .h_full()
+                    .rounded(px(0.))
+                    .rounded_tl(inner_radius)
+                    .rounded_bl(inner_radius)
+                    .label(t(SORTS
+                        .iter()
+                        .find(|(sort, _)| *sort == current_sort)
+                        .unwrap()
+                        .1))
+                    .widest(SORTS.iter().map(|(_, key)| t(key)))
+                    .px(px(10.))
+                    .accessibility_label(crate::i18n::label("lobby.toolbar.sortAria"))
+                    .dropdown_caret(true)
+                    .font_weight(FontWeight::NORMAL)
+                    .accessible_menu({
+                        let view = cx.weak_entity();
+                        move |menu, _, _| {
+                            SORTS.iter().fold(menu, |menu, &(sort, key)| {
+                                let view = view.clone();
+                                menu.item(
+                                    PopupMenuItem::new(t(key))
+                                        .checked(current_sort == sort)
+                                        .on_click(move |_, _, cx| {
+                                            let _ =
+                                                view.update(cx, |this, cx| this.sort_by(sort, cx));
+                                        }),
+                                )
+                            })
+                        }
+                    }),
+            )
+            .child(
+                div()
+                    .h_full()
+                    .flex()
+                    .border_l_1()
+                    .border_color(colors.border)
+                    .child(
+                        crate::controls::button("game-sort-direction")
+                            .ghost()
+                            .w(px(30.))
+                            .h_full()
+                            .rounded(px(0.))
+                            .rounded_tr(inner_radius)
+                            .rounded_br(inner_radius)
+                            .icon(
+                                crate::theme::icon(if descending {
+                                    "chevronDown"
+                                } else {
+                                    "chevronUp"
+                                })
+                                .size(px(14.))
+                                .text_color(colors.muted),
+                            )
+                            .accessibility_label(t(sort_dir_key))
+                            .tooltip(t(sort_dir_key))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_sort_direction(cx);
+                            })),
+                    ),
+            );
+
+        let friend_color =
+            hex_color(&self.name_colors.friends).unwrap_or_else(|| colors.color("friend"));
+        let friend_games = self
+            .games
+            .iter()
+            .filter(|game| self.has_friend(game))
+            .count();
+        let friends_label = if friend_games > 0 {
+            format!("{} ({friend_games})", t("lobby.toolbar.friendsOnly"))
+        } else {
+            t("lobby.toolbar.friendsOnly")
+        };
+        let friends_active = self.friends_only;
+        let friends_button = crate::controls::button("game-friends-only")
+            .h(px(34.))
             .px(px(10.))
-            .accessibility_label(crate::i18n::label("lobby.toolbar.sortAria"))
-            .dropdown_caret(true)
+            .bg(if friends_active {
+                colors.surface_raised.blend(friend_color.opacity(0.14))
+            } else {
+                surface
+            })
+            .border_color(if friends_active {
+                friend_color
+            } else {
+                colors.border
+            })
+            .text_color(if friends_active {
+                colors.text
+            } else {
+                colors.muted
+            })
             .font_weight(FontWeight::NORMAL)
+            .icon(crate::theme::icon("users").size(px(14.)).text_color(
+                if friends_active || friend_games > 0 {
+                    friend_color
+                } else {
+                    colors.muted
+                },
+            ))
+            .label(friends_label)
+            .selected(friends_active)
+            .tooltip(t("lobby.toolbar.friendsOnlyHint"))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.friends_only = !this.friends_only;
+                this.filter(cx);
+                cx.notify();
+            }));
+
+        let open_slots_active = self.open_slots_only;
+        let open_slots_button = crate::controls::button("game-open-slots-only")
+            .h(px(34.))
+            .px(px(10.))
+            .bg(if open_slots_active {
+                colors.surface_raised.blend(colors.accent.opacity(0.10))
+            } else {
+                surface
+            })
+            .border_color(if open_slots_active {
+                colors.accent.opacity(0.75)
+            } else {
+                colors.border
+            })
+            .text_color(if open_slots_active {
+                colors.text
+            } else {
+                colors.muted
+            })
+            .font_weight(FontWeight::NORMAL)
+            .icon(
+                crate::theme::icon("check")
+                    .size(px(14.))
+                    .text_color(if open_slots_active {
+                        colors.accent
+                    } else {
+                        colors.muted
+                    }),
+            )
+            .label(crate::i18n::label("lobby.toolbar.openSlots"))
+            .selected(open_slots_active)
+            .tooltip(t("lobby.toolbar.openSlotsHint"))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.open_slots_only = !this.open_slots_only;
+                this.filter(cx);
+                cx.notify();
+            }));
+
+        let rating_active = self.within_rating_only;
+        let rating_button = crate::controls::button("game-my-rating-only")
+            .h(px(34.))
+            .px(px(10.))
+            .bg(if rating_active {
+                colors.surface_raised.blend(colors.accent.opacity(0.10))
+            } else {
+                surface
+            })
+            .border_color(if rating_active {
+                colors.accent.opacity(0.75)
+            } else {
+                colors.border
+            })
+            .text_color(if rating_active {
+                colors.text
+            } else {
+                colors.muted
+            })
+            .font_weight(FontWeight::NORMAL)
+            .icon(
+                crate::theme::icon("trophy")
+                    .size(px(14.))
+                    .text_color(if rating_active {
+                        colors.accent
+                    } else {
+                        colors.muted
+                    }),
+            )
+            .label(crate::i18n::label("lobby.toolbar.myRating"))
+            .selected(rating_active)
+            .tooltip(t("lobby.toolbar.myRatingHint"))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.within_rating_only = !this.within_rating_only;
+                this.filter(cx);
+                cx.notify();
+            }));
+
+        let mods = available_featured_mods(&self.games, self.featured_mod.as_deref());
+        let mod_active = self.featured_mod.is_some();
+        let mod_label = self
+            .featured_mod
+            .as_deref()
+            .map(featured_mod)
+            .unwrap_or_else(|| t("lobby.toolbar.allMods"));
+        let selected_mod = self.featured_mod.clone();
+        let mod_menu = crate::controls::button("game-mod-filter")
+            .h(px(34.))
+            .px(px(10.))
+            .bg(if mod_active {
+                colors.surface_raised
+            } else {
+                surface
+            })
+            .border_color(if mod_active {
+                colors.border_strong
+            } else {
+                colors.border
+            })
+            .text_color(if mod_active {
+                colors.text
+            } else {
+                colors.muted
+            })
+            .font_weight(FontWeight::NORMAL)
+            .icon(
+                crate::theme::icon("mods")
+                    .size(px(14.))
+                    .text_color(if mod_active {
+                        colors.text
+                    } else {
+                        colors.muted
+                    }),
+            )
+            .label(mod_label)
+            .accessibility_label(crate::i18n::label("lobby.toolbar.modFilterAria"))
+            .dropdown_caret(true)
             .accessible_menu({
                 let view = cx.weak_entity();
                 move |menu, _, _| {
-                    SORTS.iter().fold(menu, |menu, &(sort, key)| {
+                    let all = view.clone();
+                    let menu = menu.item(
+                        PopupMenuItem::new(t("lobby.toolbar.allMods"))
+                            .checked(selected_mod.is_none())
+                            .on_click(move |_, _, cx| {
+                                let _ = all.update(cx, |this, cx| {
+                                    this.featured_mod = None;
+                                    this.filter(cx);
+                                    cx.notify();
+                                });
+                            }),
+                    );
+                    mods.iter().fold(menu, |menu, (raw, label)| {
                         let view = view.clone();
-                        menu.item(
-                            PopupMenuItem::new(t(key))
-                                .checked(current_sort == sort)
-                                .on_click(move |_, _, cx| {
-                                    let _ = view.update(cx, |this, cx| this.sort_by(sort, cx));
-                                }),
-                        )
+                        let value = raw.clone();
+                        let checked = selected_mod
+                            .as_deref()
+                            .is_some_and(|current| current.eq_ignore_ascii_case(raw));
+                        menu.item(PopupMenuItem::new(label.clone()).checked(checked).on_click(
+                            move |_, _, cx| {
+                                let _ = view.update(cx, |this, cx| {
+                                    this.featured_mod = Some(value.clone());
+                                    this.filter(cx);
+                                    cx.notify();
+                                });
+                            },
+                        ))
                     })
                 }
             });
-        let count = if self.preferences.apply_filters {
-            self.preferences.rules.len()
-        } else {
-            0
-        };
-        let filter_label = if count > 0 {
-            format!("{} ({count})", t("lobby.toolbar.filters"))
+
+        let sticky_count = usize::from(self.preferences.hide_private)
+            + usize::from(self.preferences.hide_modded)
+            + usize::from(self.preferences.hide_unranked)
+            + usize::from(self.preferences.hide_foes)
+            + if self.preferences.apply_filters {
+                self.preferences.rules.len()
+            } else {
+                0
+            };
+        let filter_label = if sticky_count > 0 {
+            format!("{} ({sticky_count})", t("lobby.toolbar.filters"))
         } else {
             t("lobby.toolbar.filters")
         };
-        let toggles: [FilterToggle; 5] = [
-            (
-                "private",
-                "lobby.toolbar.hidePrivate",
-                self.preferences.hide_private,
-                |value| CustomGameBrowserPreferencesPatch {
-                    hide_private: Some(value),
-                    ..Default::default()
-                },
-            ),
-            (
-                "mods",
-                "lobby.toolbar.hideModded",
-                self.preferences.hide_modded,
-                |value| CustomGameBrowserPreferencesPatch {
-                    hide_modded: Some(value),
-                    ..Default::default()
-                },
-            ),
-            (
-                "unranked",
-                "lobby.toolbar.hideUnranked",
-                self.preferences.hide_unranked,
-                |value| CustomGameBrowserPreferencesPatch {
-                    hide_unranked: Some(value),
-                    ..Default::default()
-                },
-            ),
-            (
-                "foes",
-                "lobby.toolbar.hideFoes",
-                self.preferences.hide_foes,
-                |value| CustomGameBrowserPreferencesPatch {
-                    hide_foes: Some(value),
-                    ..Default::default()
-                },
-            ),
-            (
-                "apply",
-                "lobby.toolbar.applyFilters",
-                self.preferences.apply_filters,
-                |value| CustomGameBrowserPreferencesPatch {
-                    apply_filters: Some(value),
-                    ..Default::default()
-                },
-            ),
-        ];
+        let filters_popover = Popover::new("game-filters-popover")
+            .anchor(Anchor::TopRight)
+            .trigger(
+                crate::controls::button("manage-game-filters")
+                    .h(px(34.))
+                    .px(px(10.))
+                    .bg(if sticky_count > 0 {
+                        colors.surface_raised
+                    } else {
+                        surface
+                    })
+                    .border_color(if sticky_count > 0 {
+                        colors.border_strong
+                    } else {
+                        colors.border
+                    })
+                    .icon(crate::theme::icon("filter").size(px(14.)).text_color(
+                        if sticky_count > 0 {
+                            colors.text
+                        } else {
+                            colors.muted
+                        },
+                    ))
+                    .label(filter_label)
+                    .dropdown_caret(true)
+                    .font_weight(FontWeight::NORMAL),
+            )
+            .content({
+                let view = cx.weak_entity();
+                move |_, _, cx| {
+                    let popover = cx.entity();
+                    let colors = tokens(cx).clone();
+                    let prefs = view
+                        .upgrade()
+                        .map(|entity| entity.read(cx).preferences.clone())
+                        .unwrap_or_default();
+                    let toggles: [FilterToggle; 5] = [
+                        (
+                            "private",
+                            "lobby.toolbar.hidePrivate",
+                            prefs.hide_private,
+                            |value| CustomGameBrowserPreferencesPatch {
+                                hide_private: Some(value),
+                                ..Default::default()
+                            },
+                        ),
+                        (
+                            "mods",
+                            "lobby.toolbar.hideModded",
+                            prefs.hide_modded,
+                            |value| CustomGameBrowserPreferencesPatch {
+                                hide_modded: Some(value),
+                                ..Default::default()
+                            },
+                        ),
+                        (
+                            "unranked",
+                            "lobby.toolbar.hideUnranked",
+                            prefs.hide_unranked,
+                            |value| CustomGameBrowserPreferencesPatch {
+                                hide_unranked: Some(value),
+                                ..Default::default()
+                            },
+                        ),
+                        ("foes", "lobby.toolbar.hideFoes", prefs.hide_foes, |value| {
+                            CustomGameBrowserPreferencesPatch {
+                                hide_foes: Some(value),
+                                ..Default::default()
+                            }
+                        }),
+                        (
+                            "apply",
+                            "lobby.toolbar.applyFilters",
+                            prefs.apply_filters,
+                            |value| CustomGameBrowserPreferencesPatch {
+                                apply_filters: Some(value),
+                                ..Default::default()
+                            },
+                        ),
+                    ];
+                    let rule_count = prefs.rules.len();
+                    let manage_label = if rule_count > 0 {
+                        format!("{} ({rule_count})", t("lobby.toolbar.manageFilterRules"))
+                    } else {
+                        t("lobby.toolbar.manageFilterRules")
+                    };
+                    div()
+                        .w(px(236.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.))
+                        .children(toggles.into_iter().map(|(id, label, checked, change)| {
+                            let view = view.clone();
+                            div()
+                                .id(label)
+                                .text_size(px(12.))
+                                .text_color(colors.text)
+                                .when(id == "apply", |node| {
+                                    node.tooltip(|window, cx| {
+                                        Tooltip::new(t("lobby.toolbar.applyFiltersHint"))
+                                            .build(window, cx)
+                                    })
+                                })
+                                .child(
+                                    Checkbox::new(id)
+                                        .text_label(cx, t(label))
+                                        .checked(checked)
+                                        .on_click(move |value: &bool, _, cx| {
+                                            let _ = view.update(cx, |this, cx| {
+                                                this.patch_browser(change(*value), cx);
+                                            });
+                                        }),
+                                )
+                        }))
+                        .child(
+                            div()
+                                .pt(px(8.))
+                                .border_t_1()
+                                .border_color(colors.border)
+                                .child({
+                                    let view = view.clone();
+                                    let popover = popover.clone();
+                                    crate::controls::button("open-filter-rules")
+                                        .small()
+                                        .w_full()
+                                        .label(manage_label)
+                                        .on_click(move |_, window, cx| {
+                                            popover.update(cx, |popover, cx| {
+                                                popover.dismiss(window, cx)
+                                            });
+                                            let _ = view.update(cx, |this, cx| {
+                                                this.open_filters(window, cx);
+                                            });
+                                        })
+                                }),
+                        )
+                }
+            });
+
         let tiles = self.layout == CustomGameView::Tiles;
-        let active = toggles.iter().filter(|(_, _, checked, _)| *checked).count();
-        let show_quick = self.quick_filters;
         let search = div().min_w_0().child(
             input(&self.search, "lobby.toolbar.searchAria")
                 .text_size(px(13.))
@@ -309,7 +764,7 @@ impl PlayView {
                 .prefix(
                     crate::theme::icon("search")
                         .size(px(15.))
-                        .text_color(tokens(cx).muted),
+                        .text_color(colors.muted),
                 ),
         );
         let (inline_search, stacked_search) = if compact {
@@ -318,53 +773,42 @@ impl PlayView {
             (
                 Some(
                     search
-                        .flex_grow(1.)
+                        .flex_grow(10.)
                         .flex_shrink(1.)
-                        .flex_basis(px(180.))
-                        .min_w(px(140.))
-                        .max_w(px(480.)),
+                        .flex_basis(px(200.))
+                        .min_w(px(160.))
+                        .max_w(px(360.)),
                 ),
                 None,
             )
         };
         let folded = self.detail_away;
-        let colors = tokens(cx).clone();
-        let checks: Vec<AnyElement> = toggles
-            .into_iter()
-            .map(|(id, label, checked, change)| {
-                div()
-                    .id(label)
-                    .text_size(px(12.))
-                    .text_color(colors.muted)
-                    .when(id == "apply", |node| {
-                        node.tooltip(|window, cx| {
-                            Tooltip::new(t("lobby.toolbar.applyFiltersHint")).build(window, cx)
-                        })
-                    })
-                    .child(
-                        Checkbox::new(id)
-                            .text_label(cx, t(label))
-                            .checked(checked)
-                            .on_click(cx.listener(move |this, value: &bool, _, cx| {
-                                this.patch_browser(change(*value), cx);
-                            })),
-                    )
-                    .into_any_element()
-            })
-            .collect();
-        // Inline while the toolbar is wide, folded behind one button once it
-        // is not, as the web toolbar does (issue 604).
-        let (inline, folded_checks) = if compact {
-            (None, show_quick.then_some(checks))
-        } else {
-            (Some(checks), None)
-        };
+        let has_filters = self.has_active_filters(cx);
+        let clear_button = has_filters.then(|| {
+            crate::controls::button("toolbar-clear-game-filters")
+                .ghost()
+                .h(px(34.))
+                .px(px(8.))
+                .text_size(px(12.))
+                .text_color(colors.muted)
+                .font_weight(FontWeight::NORMAL)
+                .icon(
+                    crate::theme::icon("close")
+                        .size(px(13.))
+                        .text_color(colors.muted),
+                )
+                .label(crate::i18n::label("lobby.browser.clearFilters"))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.clear_filters(window, cx);
+                }))
+        });
         let details_key = if folded {
             "lobby.browser.showDetails"
         } else {
             "lobby.browser.hideDetails"
         };
         div()
+            .w_full()
             .flex()
             .flex_wrap()
             .items_center()
@@ -380,26 +824,16 @@ impl PlayView {
                     .on_click(cx.listener(|this, _, window, cx| this.open_host(None, window, cx))),
             )
             .children(inline_search)
-            .when(compact, |bar| {
-                bar.child(
-                    quick_filters_button("quick-game-filters", show_quick, active).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.quick_filters = !this.quick_filters;
-                            cx.notify();
-                        }),
-                    ),
-                )
+            .children(clear_button)
+            .when(!compact, |bar| {
+                bar.child(div().flex_grow(1.).flex_shrink(1.).min_w(px(0.)))
             })
-            .children(inline.into_iter().flatten())
-            .child(
-                crate::controls::button("manage-game-filters")
-                    .h(px(34.))
-                    .px(px(12.))
-                    .icon(crate::theme::icon("filter").size(px(15.)))
-                    .label(filter_label)
-                    .on_click(cx.listener(|this, _, window, cx| this.open_filters(window, cx))),
-            )
-            .child(sort_menu)
+            .child(open_slots_button)
+            .child(rating_button)
+            .child(friends_button)
+            .child(mod_menu)
+            .child(filters_popover)
+            .child(sort_group)
             .child(
                 div()
                     .id("game-view-switch")
@@ -433,6 +867,12 @@ impl PlayView {
                                         .w(px(34.))
                                         .h_full()
                                         .rounded(px(0.))
+                                        .when(index == 0, |button| {
+                                            button.rounded_tl(inner_radius).rounded_bl(inner_radius)
+                                        })
+                                        .when(index == 1, |button| {
+                                            button.rounded_tr(inner_radius).rounded_br(inner_radius)
+                                        })
                                         .icon(crate::theme::icon(icon).size(px(15.)).text_color(
                                             if on { colors.text } else { colors.subtle },
                                         ))
@@ -484,7 +924,6 @@ impl PlayView {
                     })),
             )
             .children(stacked_search)
-            .children(folded_checks.map(quick_filters_row))
     }
 
     fn save_detail_width(&mut self, width: u32, cx: &mut Context<Self>) {
@@ -766,27 +1205,6 @@ impl PlayView {
                     }),
                 None,
             ))
-            .when(
-                self.preferences.detail_hidden && selected.is_some(),
-                |node| {
-                    let game = selected.as_ref().unwrap();
-                    node.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(colors.space(2))
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .truncate()
-                                    .child(shown_title(&game.title)),
-                            )
-                            .child(self.preview_button(game, cx))
-                            .child(self.join_button(game, cx)),
-                    )
-                },
-            )
     }
 
     fn details_panel(
@@ -923,13 +1341,7 @@ impl PlayView {
         let title = shown_title(&game.title);
         let age = age_label(game);
         let host_color = self.name_color(&game.host, cx);
-        let has_friend = !self.friends.is_empty()
-            && (self.friends.contains(&game.host.to_lowercase())
-                || game
-                    .teams
-                    .values()
-                    .flatten()
-                    .any(|p| self.friends.contains(&p.to_lowercase())));
+        let has_friend = self.has_friend(game);
         let private = |inset: f32| {
             game.password_protected.then(|| {
                 div()
@@ -1713,12 +2125,6 @@ impl PlayView {
             .disabled(installing)
             .on_click(cx.listener(move |this, _, _, cx| this.send(command.clone(), cx)))
         })
-    }
-
-    fn preview_button(&self, game: &Game, cx: &mut Context<Self>) -> Button {
-        let id = game.id;
-        button("open-game-preview", "lobby.browser.previewMap")
-            .on_click(cx.listener(move |this, _, window, cx| this.open_preview(id, window, cx)))
     }
 
     fn join_button(&self, game: &Game, cx: &mut Context<Self>) -> Button {
@@ -2783,5 +3189,94 @@ mod tests {
         );
         assert_eq!(team_stats(&[Some(-3), Some(-2)]), Some((-2, -5)));
         assert_eq!(team_stats(&[None, None]), None);
+    }
+
+    #[test]
+    fn open_slots_and_rating_filters_reject_full_and_out_of_range_games() {
+        let profile = PlayerProfile {
+            id: 1,
+            login: "Me".into(),
+            global_rating: 1200,
+            ..Default::default()
+        };
+        let open = game();
+        assert!(game_has_open_slot(&open));
+        assert!(game_matches_rating(&open, Some(&profile)));
+
+        let full = Game {
+            players: 8,
+            max_players: 8,
+            ..game()
+        };
+        assert!(!game_has_open_slot(&full));
+
+        let too_high = Game {
+            rating_min: Some(1500),
+            ..game()
+        };
+        assert!(!game_matches_rating(&too_high, Some(&profile)));
+        assert!(game_matches_rating(&too_high, None));
+
+        let too_low = Game {
+            rating_max: Some(1000),
+            ..game()
+        };
+        assert!(!game_matches_rating(&too_low, Some(&profile)));
+
+        let within = Game {
+            average_rating: 1699,
+            rating_min: Some(1000),
+            rating_max: Some(1500),
+            ..game()
+        };
+        assert!(game_matches_rating(&within, Some(&profile)));
+
+        let far_above_avg = Game {
+            average_rating: 1700,
+            ..game()
+        };
+        assert!(!game_matches_rating(&far_above_avg, Some(&profile)));
+
+        let far_below_avg = Game {
+            average_rating: 700,
+            ..game()
+        };
+        assert!(!game_matches_rating(&far_below_avg, Some(&profile)));
+
+        let unrated_avg = Game {
+            average_rating: 0,
+            ..game()
+        };
+        assert!(game_matches_rating(&unrated_avg, Some(&profile)));
+    }
+
+    #[test]
+    fn sort_direction_accounts_for_each_columns_natural_order() {
+        assert!(sort_is_descending(CustomGameSort::Rating, false));
+        assert!(!sort_is_descending(CustomGameSort::Rating, true));
+        assert!(sort_is_descending(CustomGameSort::Players, false));
+        assert!(!sort_is_descending(CustomGameSort::Map, false));
+        assert!(sort_is_descending(CustomGameSort::Map, true));
+    }
+
+    #[test]
+    fn available_featured_mods_lists_faf_first_and_keeps_selected_mod() {
+        let games = vec![
+            Game {
+                mod_name: "nomads".into(),
+                ..game()
+            },
+            Game {
+                mod_name: "faf".into(),
+                ..game()
+            },
+            Game {
+                mod_name: "FAF".into(),
+                ..game()
+            },
+        ];
+        let mods = available_featured_mods(&games, Some("fafbeta"));
+        let raw: Vec<&str> = mods.iter().map(|(raw, _)| raw.as_str()).collect();
+        assert_eq!(raw, vec!["faf", "fafbeta", "nomads"]);
     }
 }

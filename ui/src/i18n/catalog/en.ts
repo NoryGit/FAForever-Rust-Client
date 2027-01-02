@@ -1437,6 +1437,17 @@ export const en = {
   "lobby.toolbar.quickFilters": "Quick filters",
   "lobby.toolbar.applyFiltersHint": "Hide every game matching a filter rule.",
   "lobby.toolbar.filters": "Filters",
+  "lobby.toolbar.openSlots": "Open slots",
+  "lobby.toolbar.openSlotsHint": "Show only games with open player slots.",
+  "lobby.toolbar.myRating": "±500 rating",
+  "lobby.toolbar.myRatingHint": "Hide games whose average rating differs from yours by 500 or more, or whose rating limits exclude you.",
+  "lobby.toolbar.friendsOnly": "Friends",
+  "lobby.toolbar.friendsOnlyHint": "Show only games with friends.",
+  "lobby.toolbar.allMods": "All mods",
+  "lobby.toolbar.modFilterAria": "Filter by featured mod",
+  "lobby.toolbar.manageFilterRules": "Manage filter rules",
+  "lobby.toolbar.sortDescending": "Sorted descending (click to reverse)",
+  "lobby.toolbar.sortAscending": "Sorted ascending (click to reverse)",
   "lobby.toolbar.hostGame": "Host game",
 
   // Game filter rules.
