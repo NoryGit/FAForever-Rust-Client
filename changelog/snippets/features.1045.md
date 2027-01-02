@@ -1,0 +1,5 @@
+- Added Open slots, ±500 rating, Friends, and All mods quick filters to the Custom Games toolbar.
+- Moved the hide-game checkboxes into a Filters menu on the Custom Games toolbar.
+- Added a sort direction button beside the Custom Games sort menu.
+- Added a Clear filters button in the Custom Games toolbar when any filter is active.
+- Removed the bottom action bar when the Custom Games details panel is hidden.
